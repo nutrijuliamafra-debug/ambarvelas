@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Âmbar · Painel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;1,400&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbf8f4,#120d08);--card:light-dark(#ffffff,#1c140c);
+  --ink:light-dark(#1d140b,#f3ece2);--mute:light-dark(#6a5b4d,#b5a796);
+  --deep:light-dark(#4a2c0e,#2a1a0b);--deep-ink:#f7efe3;
+  --honey:light-dark(#9c5f12,#e3a955);--gold:#e9b96a;
+  --soft:light-dark(#f4ece1,#24190f);--line:light-dark(#e8dccb,#3a2a1a);
+  --ok:light-dark(#2f6b3a,#8fd49b);--okbg:light-dark(#e6f2e6,#14301a);
+  --warn:light-dark(#8a5a00,#f2c46b);--warnbg:light-dark(#fbf0d6,#33270d);
+  --bad:light-dark(#a8321e,#f08b72);--badbg:light-dark(#f9e3dd,#3a1710);
+  --info:light-dark(#2d5a87,#8cbbe8);--infobg:light-dark(#e3eef8,#132638)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Work Sans",system-ui,sans-serif}
+h1,h2,h3{font-family:"Libre Baskerville",Georgia,serif;font-weight:400;margin:0;line-height:1.15}
+button,input,select,textarea{font:inherit;color:inherit}
+.logo{font-family:"Libre Baskerville",Georgia,serif;letter-spacing:.18em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--gold);color:#24160a;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.dark{background:var(--deep);color:var(--deep-ink)}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn.danger{background:transparent;border:1.5px solid var(--bad);color:var(--bad)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn[disabled]{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px}
+textarea{min-height:70px;resize:vertical}
+label.f{display:grid;gap:4px;font-weight:500;font-size:14px}
+label.f small{font-weight:400;color:var(--mute)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.muted{color:var(--mute)}
+.num{font-variant-numeric:tabular-nums}
+
+/* login */
+#login{min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--deep)}
+#login form{background:var(--card);border-radius:22px;padding:32px 28px;width:min(400px,100%);display:grid;gap:16px}
+#login h1{font-size:26px;text-align:center}
+#login .logo{text-align:center;font-size:22px;color:var(--honey)}
+.err{color:var(--bad);font-weight:500;margin:0;min-height:1em}
+.msg{color:var(--ok);font-weight:500;margin:0}
+
+/* app */
+#app{display:none}
+header{position:sticky;top:0;z-index:10;background:var(--deep);color:var(--deep-ink)}
+.top{display:flex;align-items:center;gap:12px;padding:10px max(3vw,14px)}
+.top .logo{font-size:18px;margin-right:auto}
+.top .btn.ghost{color:var(--deep-ink);border-color:rgba(255,255,255,.25)}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;padding:0 max(3vw,14px);scrollbar-width:none}
+nav.tabs button{flex:none;border:0;background:transparent;color:#d9cbb8;padding:12px 14px;border-bottom:3px solid transparent;cursor:pointer;font-weight:500;display:flex;gap:6px;align-items:center}
+nav.tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--gold)}
+nav.tabs .badge{background:var(--gold);color:#24160a;border-radius:999px;font-size:12px;padding:0 7px;font-weight:600}
+main{padding:22px max(3vw,14px) 80px;max-width:1240px;margin:0 auto}
+.ph{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.ph h2{font-size:26px}
+.ph .acts{display:flex;gap:8px;flex-wrap:wrap}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:22px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.kpi span{display:block;color:var(--mute);font-size:13px}
+.kpi b{display:block;font-family:"Libre Baskerville",serif;font-weight:400;font-size:26px;margin-top:4px}
+.kpi b.pos{color:var(--ok)}.kpi b.neg{color:var(--bad)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.panel h3{font-size:18px;margin-bottom:10px}
+
+.list{display:grid;gap:10px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+.it.click{cursor:pointer}.it.click:hover{border-color:var(--honey)}
+.it .t{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.it .s{color:var(--mute);font-size:14px}
+.it .r{text-align:right}
+.it .r b{display:block;font-size:16px}
+.pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-novo{background:var(--infobg);color:var(--info)}
+.p-confirmado,.p-em{background:var(--warnbg);color:var(--warn)}
+.p-pronto{background:var(--soft);color:var(--honey)}
+.p-entregue,.p-pago{background:var(--okbg);color:var(--ok)}
+.p-cancelado{background:var(--soft);color:var(--mute);text-decoration:line-through}
+.p-pendente{background:var(--badbg);color:var(--bad)}
+.p-parcial{background:var(--warnbg);color:var(--warn)}
+.p-site{background:var(--soft);color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:6px 14px;cursor:pointer;font-weight:500;font-size:14px}
+.chip[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:var(--deep-ink)}
+.search{max-width:320px}
+.empty{color:var(--mute);padding:20px;text-align:center;border:1.5px dashed var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.low td{background:var(--badbg)}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 10px}
+.acts-cell{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+
+/* modal */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(18,12,6,.55);display:grid;place-items:end center}
+@media(min-width:720px){.ov{place-items:center}}
+.md{background:var(--bg);width:min(720px,100%);max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:22px clamp(16px,4vw,30px) 26px;display:grid;gap:16px}
+@media(min-width:720px){.md{border-radius:20px}}
+.md .mh{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.md .mh h3{font-size:22px}
+.md .x{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-size:20px;flex:none}
+.md .mf{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;padding-top:6px}
+.md .mf .sp{margin-right:auto}
+.sec{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+.sec h4{margin:0;font-size:15px;font-weight:600}
+.lines{display:grid;gap:6px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.line .x2{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);background:transparent;cursor:pointer}
+.sum{display:grid;gap:4px;justify-items:end;font-variant-numeric:tabular-nums}
+.sum b{font-size:18px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--deep);color:var(--deep-ink);padding:12px 20px;border-radius:999px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.ct a,.panel a{color:var(--honey);font-weight:500}
+@media(max-width:600px){.it{grid-template-columns:minmax(0,1fr)}.it .r{text-align:left}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="login">
+  <form id="loginForm">
+    <div class="logo">ÂMBAR</div>
+    <h1>Painel da loja</h1>
+    <label class="f">E-mail<input type="email" id="lEmail" autocomplete="username" required></label>
+    <label class="f">Senha<input type="password" id="lPass" autocomplete="current-password" required></label>
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="btn dark" type="submit" id="lBtn">Entrar</button>
+    <button class="btn ghost sm" type="button" id="lForgot">Esqueci a senha</button>
+  </form>
+</section>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <header>
+    <div class="top">
+      <span class="logo">ÂMBAR</span>
+      <button class="btn ghost sm" id="refresh" title="Buscar dados novos">Atualizar</button>
+      <button class="btn ghost sm" id="logout">Sair</button>
+    </div>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+  </header>
+  <main id="main"></main>
+</div>
+
+<script>
+(()=>{
+/* ---------------- utilidades ---------------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const nfmt=v=>(+v||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+const ymd=ts=>{if(!ts)return '';const d=new Date(ts);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+const dbr=s=>s?s.slice(0,10).split('-').reverse().join('/'):'';
+const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/\./g,'').replace(',','.'));return isNaN(n)?null:n};
+const numIn=v=>{if(v===''||v==null)return null;const s=String(v).trim().replace(/^R\$\s*/,'');const n=(s.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(s))?num(s):parseFloat(s);return isNaN(n)?null:n};
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)}
+
+const FRAG=['Âmbar Signature','Merry Cookie','Toast de Minuit','Bulles Brut','Vanille Mystique','Flan Vanille','Framboise Vanillée','Noix Caramélisée','Amande Velours','Sucre Glacé','Pivoine & Abricot','Reine de la Nuit','Porcelaine Anglaise',"L'Heure Dorée",'Mimosa & Cardamome','Jardin de Violettes','Pétales & Daim','Thé de Cinq Heures','Thé Blanc & Sauge','Bergamote Épicée','Pamplemousse Rosé','Beach Waves','Santal Crème','Vétiver Doré',"Désert d'Hiver",'Séduction Noire','Amour Fou'];
+const STATUS=['novo','confirmado','em produção','pronto','entregue','cancelado'];
+const FORMAS=['pix','dinheiro','cartão crédito','cartão débito','transferência','outro'];
+const CATS_ITEM=['insumo','embalagem','vela pronta','outro'];
+const UNIDS=['un','g','kg','ml','l','cx','pct','m'];
+const CATS_DESP=['gráfica','embalagem','insumo','frete','anúncios','taxas','equipamento','outros'];
+const stCls=s=>'p-'+String(s).split(' ')[0];
+const pgSt=p=>p.status==='cancelado'?null:(+p.falta<=0.005&&+p.total>0?'pago':(+p.pago>0?'parcial':'pendente'));
+const vidroNome=r=>({whisky:'Copo Whisky',pote:'Recipiente de vidro'})[r]||r;
+function contatoLink(tipo,c){
+  if(!c)return '';
+  if(tipo==='instagram'){const h=c.replace(/^@/,'').replace(/^https?:\/\/(www\.)?instagram\.com\//,'').replace(/[^\w.]/g,'');return `<a href="https://instagram.com/${encodeURIComponent(h)}" target="_blank" rel="noopener">@${esc(h)}</a>`}
+  let d=c.replace(/\D/g,'');if(d.length===10||d.length===11)d='55'+d;
+  return `<a href="https://wa.me/${d}" target="_blank" rel="noopener">${esc(c)}</a>`;
+}
+
+/* ---------------- conexão ---------------- */
+const CFG=window.AMBAR_CONFIG||{};
+let sb=null;
+try{if(window.supabase&&/^https:\/\//.test(CFG.SUPABASE_URL||''))sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY)}catch(e){}
+if(!sb){$('#lErr').textContent='O arquivo config.js ainda não tem a ligação com o Supabase. Veja o passo a passo.';$('#lBtn').disabled=true}
+
+async function q(promise){const {data,error}=await promise;if(error){console.error(error);toast('Erro: '+(error.message||'não foi possível salvar'));throw error}return data}
+
+/* ---------------- login ---------------- */
+$('#loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('#lErr').textContent='';
+  const b=$('#lBtn');b.disabled=true;b.textContent='Entrando…';
+  const {error}=await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(),password:$('#lPass').value});
+  b.disabled=false;b.textContent='Entrar';
+  if(error){$('#lErr').textContent='E-mail ou senha incorretos.';return}
+  start();
+});
+$('#lForgot').onclick=async()=>{
+  const email=$('#lEmail').value.trim();
+  if(!email){$('#lErr').textContent='Escreva o seu e-mail acima e toque de novo em “Esqueci a senha”.';return}
+  await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});
+  $('#lErr').textContent='';toast('Se o e-mail estiver cadastrado, chega um link para criar senha nova.');
+};
+$('#logout').onclick=async()=>{await sb.auth.signOut();location.reload()};
+if(sb){
+  sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY')setTimeout(newPassword,300)});
+  sb.auth.getSession().then(({data})=>{if(data.session)start()});
+}
+function newPassword(){
+  modal('Criar senha nova',`<label class="f">Senha nova (mínimo 8 caracteres)<input type="password" id="np" autocomplete="new-password"></label><p class="err" id="npErr"></p>`,
+    [{t:'Salvar senha',c:'dark',fn:async()=>{const v=$('#np').value;if(v.length<8){$('#npErr').textContent='Use pelo menos 8 caracteres.';return false}
+      const {error}=await sb.auth.updateUser({password:v});if(error){$('#npErr').textContent=error.message;return false}toast('Senha alterada');start()}}]);
+}
+
+/* ---------------- dados ---------------- */
+let D={};let started=false;
+async function loadAll(){
+  const [pedidos,itensPed,pags,estoque,movs,forn,desp,cli,precos]=await Promise.all([
+    q(sb.from('pedidos_resumo').select('*').order('id',{ascending:false})),
+    q(sb.from('pedido_itens').select('*').order('id')),
+    q(sb.from('pagamentos').select('*').order('data',{ascending:false})),
+    q(sb.from('estoque_atual').select('*').order('categoria').order('nome')),
+    q(sb.from('movimentacoes').select('*').order('data',{ascending:false}).order('id',{ascending:false})),
+    q(sb.from('fornecedores').select('*').order('nome')),
+    q(sb.from('despesas').select('*').order('data',{ascending:false})),
+    q(sb.from('clientes').select('*').order('nome')),
+    q(sb.from('precos').select('*').order('preco',{ascending:false}))
+  ]);
+  D={pedidos,itensPed,pags,estoque,movs,forn,desp,cli,precos};
+  D.preco=Object.fromEntries(precos.map(p=>[p.recipiente,+p.preco]));
+  drawTabs();render();
+}
+async function start(){
+  if(started)return;started=true;
+  $('#login').style.display='none';$('#app').style.display='block';
+  const {data:ok}=await sb.rpc('is_admin');
+  if(!ok){$('#main').innerHTML=`<div class="panel"><h3>Falta liberar o seu acesso</h3><p>Você entrou, mas este usuário ainda não é administrador. No Supabase, abra o SQL Editor e rode a linha do final do arquivo <b>supabase.sql</b> com o seu e-mail.</p></div>`;return}
+  await loadAll();
+  setInterval(()=>{if(document.visibilityState==='visible'&&!document.querySelector('.ov'))loadAll().catch(()=>{})},60000);
+}
+$('#refresh').onclick=()=>loadAll().then(()=>toast('Atualizado'));
+
+/* ---------------- abas ---------------- */
+const TABS=[['inicio','Início'],['pedidos','Pedidos'],['estoque','Estoque'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
+let tab=(location.hash||'#inicio').slice(1);if(!TABS.some(t=>t[0]===tab))tab='inicio';
+function drawTabs(){
+  const novos=D.pedidos.filter(p=>p.status==='novo').length;
+  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" data-k="${k}" aria-selected="${k===tab}">${l}${k==='pedidos'&&novos?`<span class="badge">${novos}</span>`:''}</button>`).join('');
+}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.k;history.replaceState(null,'','#'+tab);drawTabs();render();window.scrollTo(0,0)});
+function render(){({inicio:vInicio,pedidos:vPedidos,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
+
+/* ---------------- modal ---------------- */
+function modal(title,html,actions=[],opts={}){
+  const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mh"><h3>${esc(title)}</h3><button class="x" aria-label="Fechar">×</button></div><div class="mb" style="display:grid;gap:14px">${html}</div><div class="mf"></div></div>`;
+  const last=document.activeElement;
+  const closeM=()=>{ov.remove();last&&last.focus&&last.focus()};
+  ov.querySelector('.x').onclick=closeM;
+  ov.addEventListener('mousedown',e=>{if(e.target===ov)closeM()});
+  ov.addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
+  const mf=ov.querySelector('.mf');
+  actions.forEach(a=>{const b=document.createElement('button');b.className='btn '+(a.c||'');if(a.sp)b.classList.add('sp');b.textContent=a.t;
+    b.onclick=async()=>{b.disabled=true;try{const r=await a.fn(ov);if(r!==false)closeM()}catch(e){}finally{b.disabled=false}};mf.append(b)});
+  document.body.append(ov);
+  (ov.querySelector('.mb input,.mb select,.mb textarea')||ov.querySelector('.x')).focus();
+  if(opts.onOpen)opts.onOpen(ov);
+  return ov;
+}
+const confirmDel=(txt,fn)=>modal('Confirmar',`<p style="margin:0">${esc(txt)}</p><p class="muted" style="margin:0">Isso não pode ser desfeito.</p>`,[{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Apagar',c:'danger',fn}]);
+const opts=(arr,sel)=>arr.map(v=>`<option${v===sel?' selected':''}>${esc(v)}</option>`).join('');
+const fornOpts=sel=>`<option value="">—</option>`+D.forn.map(f=>`<option value="${f.id}"${f.id===sel?' selected':''}>${esc(f.nome)}</option>`).join('');
+
+/* ================= INÍCIO ================= */
+function mesAtual(){return today().slice(0,7)}
+function finMes(m){
+  const rec=D.pags.filter(p=>p.data.startsWith(m));
+  const receita=rec.reduce((s,p)=>s+ +p.valor,0);
+  const taxas=rec.reduce((s,p)=>s+ +p.taxa,0);
+  const compras=D.movs.filter(x=>x.tipo==='entrada'&&x.valor_total&&x.data.startsWith(m)).reduce((s,x)=>s+ +x.valor_total,0);
+  const outras=D.desp.filter(x=>x.data.startsWith(m)).reduce((s,x)=>s+ +x.valor,0);
+  return {receita,taxas,compras,outras,gastos:taxas+compras+outras,lucro:receita-taxas-compras-outras};
+}
+function vInicio(){
+  const abertos=D.pedidos.filter(p=>!['entregue','cancelado'].includes(p.status));
+  const aReceber=D.pedidos.filter(p=>p.status!=='cancelado').reduce((s,p)=>s+Math.max(0,+p.falta),0);
+  const f=finMes(mesAtual());
+  const baixo=D.estoque.filter(i=>i.ativo&&+i.quantidade<=+i.estoque_minimo);
+  const velas=abertos.reduce((s,p)=>s+ +p.qtd_velas,0);
+  // velas a produzir por fragrância/vidro
+  const prod={};D.itensPed.forEach(it=>{const p=D.pedidos.find(x=>x.id===it.pedido_id);if(!p||!['novo','confirmado','em produção'].includes(p.status))return;const k=`${it.fragrancia}|${vidroNome(it.recipiente)}|${it.pavio}`;prod[k]=(prod[k]||0)+it.quantidade});
+  const prodL=Object.entries(prod).sort((a,b)=>b[1]-a[1]);
+  $('#main').innerHTML=`
+  <div class="ph"><h2>Olá, Julia</h2><div class="acts"><button class="btn" id="hNovo">+ Novo pedido</button></div></div>
+  <div class="kpis">
+    <div class="kpi"><span>Pedidos novos</span><b>${D.pedidos.filter(p=>p.status==='novo').length}</b></div>
+    <div class="kpi"><span>Pedidos em aberto</span><b>${abertos.length}</b><span>${velas} velas</span></div>
+    <div class="kpi"><span>A receber</span><b class="num">${brl(aReceber)}</b></div>
+    <div class="kpi"><span>Recebido no mês</span><b class="num pos">${brl(f.receita)}</b></div>
+    <div class="kpi"><span>Gastos no mês</span><b class="num neg">${brl(f.gastos)}</b></div>
+    <div class="kpi"><span>Resultado do mês</span><b class="num ${f.lucro>=0?'pos':'neg'}">${brl(f.lucro)}</b></div>
+  </div>
+  <div class="cols">
+    <div class="panel"><h3>Pedidos em aberto</h3><div class="list" id="hAb">${abertos.length?'':'<div class="empty">Nenhum pedido em aberto.</div>'}</div></div>
+    <div style="display:grid;gap:18px;align-content:start">
+      <div class="panel"><h3>Para produzir</h3>${prodL.length?`<table><tr><th>Vela</th><th class="n">Qtd</th></tr>${prodL.map(([k,n])=>{const [fr,vi,pa]=k.split('|');return `<tr><td><b>${esc(fr)}</b><div class="muted" style="font-size:13px">${esc(vi)} · pavio de ${esc(pa)}</div></td><td class="n">${n}</td></tr>`}).join('')}</table>`:'<div class="empty">Nada para produzir agora.</div>'}</div>
+      <div class="panel"><h3>Estoque baixo</h3>${baixo.length?`<table>${baixo.map(i=>`<tr><td>${esc(i.nome)}</td><td class="n">${nfmt(i.quantidade)} ${esc(i.unidade)}</td></tr>`).join('')}</table>`:'<div class="empty">Tudo certo no estoque.</div>'}</div>
+    </div>
+  </div>`;
+  $('#hAb').append(...abertos.sort((a,b)=>(a.data_entrega||'9999').localeCompare(b.data_entrega||'9999')||a.id-b.id).map(pedidoCard));
+  $('#hNovo').onclick=()=>pedidoForm();
+}
+
+/* ================= PEDIDOS ================= */
+let pFiltro='abertos',pBusca='';
+function pedidoCard(p){
+  const d=document.createElement('div');d.className='it click';d.tabIndex=0;
+  const pg=pgSt(p);
+  d.innerHTML=`<div><div class="t">#${p.id} · ${esc(p.cliente_nome)} <span class="pill ${stCls(p.status)}">${esc(p.status)}</span>${pg?`<span class="pill p-${pg}">${pg}</span>`:''}${p.origem==='site'?'<span class="pill p-site">site</span>':''}</div>
+    <div class="s">${p.qtd_velas} vela${p.qtd_velas==1?'':'s'} · ${p.entrega==='entrega'?'entrega':'retirada'}${p.data_entrega?' · para '+dbr(p.data_entrega):''} · feito em ${dbr(ymd(p.criado_em))}</div></div>
+    <div class="r"><b class="num">${brl(p.total)}</b>${+p.falta>0.005&&p.status!=='cancelado'?`<span class="s">falta ${brl(p.falta)}</span>`:''}</div>`;
+  d.onclick=()=>pedidoDetalhe(p.id);
+  d.onkeydown=e=>{if(e.key==='Enter')pedidoDetalhe(p.id)};
+  return d;
+}
+function vPedidos(){
+  const F=[['abertos','Em aberto'],['novo','Novos'],['confirmado','Confirmados'],['em produção','Em produção'],['pronto','Prontos'],['entregue','Entregues'],['areceber','A receber'],['cancelado','Cancelados'],['todos','Todos']];
+  $('#main').innerHTML=`<div class="ph"><h2>Pedidos</h2><div class="acts"><input class="search" id="pBusca" placeholder="Buscar nome, contato ou nº" value="${esc(pBusca)}"><button class="btn" id="pNovo">+ Novo pedido</button></div></div>
+  <div class="chips" id="pChips">${F.map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===pFiltro}">${l}</button>`).join('')}</div>
+  <div class="list" id="pList"></div>`;
+  const draw=()=>{
+    const b=pBusca.toLowerCase().trim();
+    const L=D.pedidos.filter(p=>pFiltro==='todos'||(pFiltro==='abertos'?!['entregue','cancelado'].includes(p.status):pFiltro==='areceber'?(p.status!=='cancelado'&&+p.falta>0.005):p.status===pFiltro))
+      .filter(p=>!b||String(p.id)===b.replace('#','')||p.cliente_nome.toLowerCase().includes(b)||(p.contato||'').toLowerCase().includes(b));
+    const l=$('#pList');l.innerHTML=L.length?'':'<div class="empty">Nenhum pedido aqui.</div>';l.append(...L.map(pedidoCard));
+  };
+  $('#pChips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;pFiltro=c.dataset.k;$('#pChips').querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===c));draw()};
+  $('#pBusca').oninput=e=>{pBusca=e.target.value;draw()};
+  $('#pNovo').onclick=()=>pedidoForm();
+  draw();
+}
+
+function itensEditor(ov,itens){
+  const box=ov.querySelector('#ie');
+  const drawI=()=>{
+    box.querySelector('.lines').innerHTML=itens.length?itens.map((it,i)=>`<div class="line"><div><b>${esc(it.fragrancia)}</b><div class="muted" style="font-size:13px">${it.quantidade} × ${esc(vidroNome(it.recipiente))} · pavio de ${esc(it.pavio)} · ${brl(it.preco_unit)} cada</div></div><span class="num">${brl(it.preco_unit*it.quantidade)}</span><button type="button" class="x2" data-i="${i}" aria-label="Tirar">×</button></div>`).join(''):'<div class="muted">Nenhuma vela adicionada.</div>';
+    box.dispatchEvent(new Event('change'));
+  };
+  box.querySelector('.lines').onclick=e=>{const b=e.target.closest('.x2');if(b){itens.splice(+b.dataset.i,1);drawI()}};
+  const rec=box.querySelector('[name=iRec]'),pr=box.querySelector('[name=iPreco]');
+  rec.onchange=()=>{pr.value=String(D.preco[rec.value]??'').replace('.',',')};rec.onchange();
+  box.querySelector('#iAdd').onclick=()=>{
+    const fr=box.querySelector('[name=iFra]').value.trim();if(!fr){toast('Escolha a fragrância');return}
+    const qt=parseInt(box.querySelector('[name=iQtd]').value)||1;const pu=numIn(pr.value)??D.preco[rec.value]??0;
+    itens.push({fragrancia:fr,recipiente:rec.value,pavio:box.querySelector('[name=iPav]').value,quantidade:qt,preco_unit:pu});
+    box.querySelector('[name=iFra]').value='';box.querySelector('[name=iQtd]').value=1;drawI();
+  };
+  drawI();
+}
+const itensEditorHtml=()=>`<div class="sec" id="ie"><h4>Velas</h4><div class="lines"></div>
+  <div class="row"><label class="f">Fragrância<input name="iFra" list="dlFrag" placeholder="Escolha ou escreva"></label>
+  <label class="f">Vidro<select name="iRec">${D.precos.map(p=>`<option value="${esc(p.recipiente)}">${esc(vidroNome(p.recipiente))}</option>`).join('')}</select></label>
+  <label class="f">Pavio<select name="iPav"><option>algodão</option><option>madeira</option></select></label>
+  <label class="f">Qtd<input name="iQtd" type="number" min="1" value="1"></label>
+  <label class="f">Preço un.<input name="iPreco" inputmode="decimal"></label></div>
+  <button type="button" class="btn ghost sm" id="iAdd" style="justify-self:start">+ Adicionar vela</button>
+  <datalist id="dlFrag">${FRAG.map(f=>`<option value="${esc(f)}">`).join('')}</datalist></div>`;
+
+function pedidoForm(p){
+  const edit=!!p;
+  const itens=edit?D.itensPed.filter(i=>i.pedido_id===p.id).map(i=>({...i,preco_unit:+i.preco_unit})):[];
+  p=p||{cliente_nome:'',contato_tipo:'whatsapp',contato:'',entrega:'retirada',status:'confirmado',desconto:0,frete:0};
+  const html=`
+  <div class="row"><label class="f">Nome do cliente<input name="nome" list="dlCli" value="${esc(p.cliente_nome)}"></label>
+  <label class="f">Contato por<select name="ctt">${opts(['whatsapp','instagram'],p.contato_tipo)}</select></label>
+  <label class="f">WhatsApp ou @<input name="ct" value="${esc(p.contato)}"></label></div>
+  <datalist id="dlCli">${D.cli.map(c=>`<option value="${esc(c.nome)}">${esc(c.contato)}</option>`).join('')}</datalist>
+  ${itensEditorHtml()}
+  <div class="sec"><h4>Entrega e valores</h4>
+  <div class="row"><label class="f">Entrega<select name="ent">${opts(['retirada','entrega'],p.entrega)}</select></label>
+  <label class="f">Para o dia<input type="date" name="dt" value="${esc(p.data_entrega||'')}"></label>
+  <label class="f">Status<select name="st">${opts(STATUS,p.status)}</select></label></div>
+  <label class="f">Endereço<input name="end" value="${esc(p.endereco||'')}"></label>
+  <div class="row"><label class="f">Desconto (R$)<input name="desc" inputmode="decimal" value="${String(+p.desconto||'').replace('.',',')}"></label>
+  <label class="f">Frete (R$)<input name="frete" inputmode="decimal" value="${String(+p.frete||'').replace('.',',')}"></label></div>
+  <div class="sum"><span class="muted" id="fSub"></span><b id="fTot"></b></div>
+  <label class="f">Observações<textarea name="obs">${esc(p.obs||'')}</textarea></label></div>
+  ${edit?'':`<div class="sec"><h4>Já recebeu algum valor? <small class="muted">(opcional)</small></h4><div class="row"><label class="f">Valor (R$)<input name="pgv" inputmode="decimal"></label><label class="f">Forma<select name="pgf">${opts(FORMAS,'pix')}</select></label></div></div>`}`;
+  const ov=modal(edit?`Editar pedido #${p.id}`:'Novo pedido',html,[{t:'Cancelar',c:'ghost',fn:()=>{}},{t:edit?'Salvar':'Criar pedido',c:'dark',fn:async ov=>{
+    const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+    if(g('iFra'))ov.querySelector('#iAdd').click();
+    if(!g('nome')){toast('Escreva o nome do cliente');return false}
+    if(!itens.length){toast('Adicione pelo menos uma vela');return false}
+    const sub=itens.reduce((s,i)=>s+i.preco_unit*i.quantidade,0),desc=numIn(g('desc'))||0,fr=numIn(g('frete'))||0;
+    let cliente_id=p.cliente_id||null;
+    const ct=g('ct')||'—';
+    const ex=D.cli.find(c=>c.contato_tipo===g('ctt')&&c.contato===ct);
+    if(ex)cliente_id=ex.id;else if(ct!=='—'){const c=await q(sb.from('clientes').insert({nome:g('nome'),contato_tipo:g('ctt'),contato:ct}).select().single());cliente_id=c.id}
+    const row={cliente_id,cliente_nome:g('nome'),contato_tipo:g('ctt'),contato:ct,entrega:g('ent'),endereco:g('end')||null,data_entrega:g('dt')||null,status:g('st'),obs:g('obs')||null,desconto:desc,frete:fr,subtotal:sub,total:Math.max(0,sub-desc+fr)};
+    let id=p.id;
+    if(edit){await q(sb.from('pedidos').update(row).eq('id',id));await q(sb.from('pedido_itens').delete().eq('pedido_id',id))}
+    else{const r=await q(sb.from('pedidos').insert({...row,origem:'manual'}).select().single());id=r.id}
+    await q(sb.from('pedido_itens').insert(itens.map(i=>({pedido_id:id,fragrancia:i.fragrancia,recipiente:i.recipiente,pavio:i.pavio,quantidade:i.quantidade,preco_unit:i.preco_unit}))));
+    if(!edit){const v=numIn(g('pgv'));if(v>0)await q(sb.from('pagamentos').insert({pedido_id:id,valor:v,forma:g('pgf')}))}
+    toast(edit?'Pedido salvo':`Pedido #${id} criado`);await loadAll();
+  }}]);
+  itensEditor(ov,itens);
+  const upd=()=>{const sub=itens.reduce((s,i)=>s+i.preco_unit*i.quantidade,0),desc=numIn(ov.querySelector('[name=desc]').value)||0,fr=numIn(ov.querySelector('[name=frete]').value)||0;
+    ov.querySelector('#fSub').textContent=`Velas ${brl(sub)} − desconto ${brl(desc)} + frete ${brl(fr)}`;ov.querySelector('#fTot').textContent='Total '+brl(Math.max(0,sub-desc+fr))};
+  ov.querySelector('#ie').addEventListener('change',upd);ov.querySelector('[name=desc]').oninput=upd;ov.querySelector('[name=frete]').oninput=upd;upd();
+  const nm=ov.querySelector('[name=nome]');nm.onchange=()=>{const c=D.cli.find(c=>c.nome===nm.value);if(c&&!ov.querySelector('[name=ct]').value){ov.querySelector('[name=ct]').value=c.contato;ov.querySelector('[name=ctt]').value=c.contato_tipo}};
+}
+
+function pedidoDetalhe(id){
+  const p=D.pedidos.find(x=>x.id===id);if(!p)return;
+  const its=D.itensPed.filter(i=>i.pedido_id===id),pg=D.pags.filter(x=>x.pedido_id===id);
+  const html=`
+  <div class="ct"><b>${esc(p.cliente_nome)}</b> · ${contatoLink(p.contato_tipo,p.contato)} <span class="muted">(${esc(p.contato_tipo)})</span><br>
+  <span class="muted">Feito em ${dbr(ymd(p.criado_em))} pelo ${p.origem==='site'?'site':'painel'} · ${p.entrega==='entrega'?'Entrega'+(p.endereco?': '+esc(p.endereco):''):'Retirada'}${p.data_entrega?' · para '+dbr(p.data_entrega):''}</span>
+  ${p.obs?`<p style="margin:8px 0 0;background:var(--soft);padding:10px 12px;border-radius:10px">${esc(p.obs)}</p>`:''}</div>
+  <div class="row"><label class="f">Status<select id="dSt">${opts(STATUS,p.status)}</select></label>
+  <label class="f">Para o dia<input type="date" id="dDt" value="${esc(p.data_entrega||'')}"></label></div>
+  <div class="sec"><h4>Velas</h4><div class="lines">${its.map(i=>`<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(i.fragrancia)}</b><div class="muted" style="font-size:13px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}</div></div><span class="num">${brl(i.preco_unit*i.quantidade)}</span></div>`).join('')}</div>
+  <div class="sum"><span class="muted">Velas ${brl(p.subtotal)}${+p.desconto?` − desconto ${brl(p.desconto)}`:''}${+p.frete?` + frete ${brl(p.frete)}`:''}</span><b>Total ${brl(p.total)}</b></div></div>
+  <div class="sec"><h4>Pagamentos <span class="pill p-${pgSt(p)||'pendente'}">${pgSt(p)||'—'}</span></h4>
+  <div class="lines">${pg.length?pg.map(x=>`<div class="line"><div>${dbr(x.data)} · ${esc(x.forma)}${+x.taxa?` <span class="muted">(taxa ${brl(x.taxa)})</span>`:''}${x.obs?` <span class="muted">· ${esc(x.obs)}</span>`:''}</div><span class="num">${brl(x.valor)}</span><button class="x2" data-pg="${x.id}" aria-label="Apagar pagamento">×</button></div>`).join(''):'<div class="muted">Nenhum pagamento ainda.</div>'}</div>
+  <div class="sum"><span class="muted">Recebido ${brl(p.pago)}</span><b>${+p.falta>0.005?'Falta '+brl(p.falta):'Quitado'}</b></div>
+  <div class="row"><label class="f">Valor (R$)<input id="pgV" inputmode="decimal" value="${+p.falta>0?String(+p.falta).replace('.',','):''}"></label>
+  <label class="f">Forma<select id="pgF">${opts(FORMAS,'pix')}</select></label>
+  <label class="f">Data<input type="date" id="pgD" value="${today()}"></label>
+  <label class="f">Taxa maquininha<input id="pgT" inputmode="decimal" placeholder="0,00"></label></div>
+  <button class="btn ghost sm" id="pgAdd" style="justify-self:start">+ Registrar pagamento</button></div>`;
+  const ov=modal(`Pedido #${p.id}`,html,[
+    {t:'Apagar pedido',c:'danger sm',sp:true,fn:()=>{confirmDel(`Apagar o pedido #${p.id} de ${p.cliente_nome}, com as velas e os pagamentos dele?`,async()=>{await q(sb.from('pedidos').delete().eq('id',id));toast('Pedido apagado');await loadAll()})}},
+    {t:'Editar velas e dados',c:'ghost',fn:()=>{pedidoForm(p)}},
+    {t:'Salvar',c:'dark',fn:async ov=>{await q(sb.from('pedidos').update({status:ov.querySelector('#dSt').value,data_entrega:ov.querySelector('#dDt').value||null}).eq('id',id));toast('Pedido salvo');await loadAll()}}
+  ]);
+  ov.querySelector('#pgAdd').onclick=async()=>{
+    const v=numIn(ov.querySelector('#pgV').value);if(!(v>0)){toast('Escreva o valor');return}
+    await q(sb.from('pagamentos').insert({pedido_id:id,valor:v,forma:ov.querySelector('#pgF').value,data:ov.querySelector('#pgD').value||today(),taxa:numIn(ov.querySelector('#pgT').value)||0}));
+    const st=ov.querySelector('#dSt').value;
+    if(st==='novo')await q(sb.from('pedidos').update({status:'confirmado'}).eq('id',id));
+    toast('Pagamento registrado');ov.remove();await loadAll();pedidoDetalhe(id);
+  };
+  ov.querySelectorAll('[data-pg]').forEach(b=>b.onclick=async()=>{await q(sb.from('pagamentos').delete().eq('id',+b.dataset.pg));toast('Pagamento apagado');ov.remove();await loadAll();pedidoDetalhe(id)});
+}
+
+/* ================= ESTOQUE ================= */
+let eCat='todos';
+function vEstoque(){
+  const cats=['todos',...CATS_ITEM];
+  $('#main').innerHTML=`<div class="ph"><h2>Estoque</h2><div class="acts"><button class="btn ghost" id="eMov">Registrar entrada ou saída</button><button class="btn" id="eNovo">+ Novo item</button></div></div>
+  <div class="chips" id="eChips">${cats.map(c=>`<button class="chip" data-k="${c}" aria-pressed="${c===eCat}">${c==='todos'?'Todos':c[0].toUpperCase()+c.slice(1)}</button>`).join('')}<button class="chip" data-k="baixo" aria-pressed="${eCat==='baixo'}">Estoque baixo</button></div>
+  <div class="tw"><table><thead><tr><th>Item</th><th class="n">Em estoque</th><th class="n hide-sm">Mínimo</th><th class="n hide-sm">Custo un.</th><th class="n hide-sm">Valor parado</th><th></th></tr></thead><tbody id="eBody"></tbody></table></div>
+  <p class="muted" style="margin-top:10px;font-size:13px">A quantidade é a soma das entradas menos as saídas. As linhas em vermelho estão no mínimo ou abaixo dele.</p>`;
+  const L=D.estoque.filter(i=>i.ativo||eCat==='todos').filter(i=>eCat==='todos'||(eCat==='baixo'?+i.quantidade<=+i.estoque_minimo:i.categoria===eCat));
+  $('#eBody').innerHTML=L.length?L.map(i=>`<tr class="${+i.quantidade<=+i.estoque_minimo&&i.ativo?'low':''}"><td><b>${esc(i.nome)}</b>${i.ativo?'':' <span class="pill p-cancelado">inativo</span>'}<div class="muted" style="font-size:13px">${esc(i.categoria)}${i.fornecedor_nome?' · '+esc(i.fornecedor_nome):''}</div></td>
+    <td class="n"><b>${nfmt(i.quantidade)}</b> ${esc(i.unidade)}</td><td class="n hide-sm">${nfmt(i.estoque_minimo)}</td><td class="n hide-sm">${i.custo_unit!=null?brl(i.custo_unit):'—'}</td><td class="n hide-sm">${i.custo_unit!=null?brl(Math.max(0,i.quantidade)*i.custo_unit):'—'}</td>
+    <td><div class="acts-cell"><button class="btn sm dark" data-in="${i.id}">+ Entrada</button><button class="btn sm ghost" data-out="${i.id}">− Saída</button><button class="btn sm ghost" data-ed="${i.id}" aria-label="Editar ${esc(i.nome)}">Editar</button></div></td></tr>`).join(''):'<tr><td colspan="6" class="muted">Nenhum item.</td></tr>';
+  $('#eChips').onclick=e=>{const c=e.target.closest('.chip');if(c){eCat=c.dataset.k;vEstoque()}};
+  $('#eNovo').onclick=()=>itemForm();
+  $('#eMov').onclick=()=>movForm();
+  $('#eBody').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.in)movForm(+b.dataset.in,'entrada');if(b.dataset.out)movForm(+b.dataset.out,'saida');if(b.dataset.ed)itemForm(D.estoque.find(i=>i.id===+b.dataset.ed))};
+}
+function itemForm(i){
+  const edit=!!i;i=i||{nome:'',categoria:'insumo',unidade:'un',estoque_minimo:0,ativo:true};
+  modal(edit?'Editar item':'Novo item de estoque',`
+  <label class="f">Nome<input name="nome" value="${esc(i.nome)}" placeholder="Ex.: Essência Merry Cookie"></label>
+  <div class="row"><label class="f">Categoria<select name="cat">${opts(CATS_ITEM,i.categoria)}</select></label>
+  <label class="f">Unidade<select name="un">${opts(UNIDS,i.unidade)}</select></label>
+  <label class="f">Estoque mínimo<input name="min" inputmode="decimal" value="${String(+i.estoque_minimo||0).replace('.',',')}"></label>
+  <label class="f">Custo por unidade (R$)<input name="custo" inputmode="decimal" value="${i.custo_unit!=null?String(+i.custo_unit).replace('.',','):''}"></label></div>
+  <div class="row"><label class="f">Fornecedor<select name="forn">${fornOpts(i.fornecedor_id)}</select></label>
+  <label class="f">Situação<select name="at"><option value="1"${i.ativo?' selected':''}>Ativo</option><option value="0"${i.ativo?'':' selected'}>Inativo (some das listas)</option></select></label></div>
+  ${edit?'':'<label class="f">Quantidade que você já tem hoje <small>(entra como primeira entrada)</small><input name="ini" inputmode="decimal"></label>'}`,
+  [...(edit?[{t:'Apagar',c:'danger sm',sp:true,fn:()=>{confirmDel(`Apagar “${i.nome}” e todo o histórico de entradas e saídas dele? Se só não usa mais, marque como inativo.`,async()=>{await q(sb.from('itens').delete().eq('id',i.id));toast('Item apagado');await loadAll()})}}]:[]),
+   {t:'Cancelar',c:'ghost',fn:()=>{}},
+   {t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+     if(!g('nome')){toast('Escreva o nome');return false}
+     const row={nome:g('nome'),categoria:g('cat'),unidade:g('un'),estoque_minimo:numIn(g('min'))||0,custo_unit:numIn(g('custo')),fornecedor_id:g('forn')?+g('forn'):null,ativo:g('at')==='1'};
+     if(edit)await q(sb.from('itens').update(row).eq('id',i.id));
+     else{const r=await q(sb.from('itens').insert(row).select().single());const ini=numIn(g('ini'));if(ini>0)await q(sb.from('movimentacoes').insert({item_id:r.id,tipo:'entrada',quantidade:ini,obs:'Estoque inicial'}))}
+     toast('Item salvo');await loadAll()}}]);
+}
+function movForm(itemId,tipo='entrada'){
+  const ativos=D.estoque.filter(i=>i.ativo);
+  if(!ativos.length){toast('Cadastre um item primeiro');return}
+  const it0=ativos.find(i=>i.id===itemId)||ativos[0];
+  const ov=modal('Entrada ou saída de estoque',`
+  <div class="row"><label class="f">Tipo<select name="tipo"><option value="entrada"${tipo==='entrada'?' selected':''}>Entrada (compra, produção)</option><option value="saida"${tipo==='saida'?' selected':''}>Saída (uso, venda, perda)</option></select></label>
+  <label class="f">Data<input type="date" name="data" value="${today()}"></label></div>
+  <label class="f">Item<select name="item">${ativos.map(i=>`<option value="${i.id}"${i.id===it0.id?' selected':''}>${esc(i.nome)} (${nfmt(i.quantidade)} ${esc(i.unidade)})</option>`).join('')}</select></label>
+  <div class="row"><label class="f">Quantidade <small id="mUn"></small><input name="qtd" inputmode="decimal"></label>
+  <label class="f" id="mValW">Valor pago no total (R$)<input name="val" inputmode="decimal"></label></div>
+  <div class="row"><label class="f" id="mFornW">Fornecedor<select name="forn">${fornOpts(it0.fornecedor_id)}</select></label>
+  <label class="f">Pedido ligado <small>(opcional)</small><select name="ped"><option value="">—</option>${D.pedidos.filter(p=>p.status!=='cancelado').slice(0,80).map(p=>`<option value="${p.id}">#${p.id} · ${esc(p.cliente_nome)}</option>`).join('')}</select></label></div>
+  <label class="f">Observação<input name="obs" placeholder="Ex.: nota 1234, lote de Natal"></label>
+  <p class="muted" style="margin:0;font-size:13px" id="mHint"></p>`,
+  [{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+    const qt=numIn(g('qtd'));if(!(qt>0)){toast('Escreva a quantidade');return false}
+    const tp=g('tipo'),val=tp==='entrada'?numIn(g('val')):null,iid=+g('item');
+    await q(sb.from('movimentacoes').insert({item_id:iid,tipo:tp,quantidade:qt,valor_total:val,fornecedor_id:tp==='entrada'&&g('forn')?+g('forn'):null,pedido_id:g('ped')?+g('ped'):null,data:g('data')||today(),obs:g('obs')||null}));
+    if(val>0)await q(sb.from('itens').update({custo_unit:+(val/qt).toFixed(4)}).eq('id',iid));
+    toast(tp==='entrada'?'Entrada registrada':'Saída registrada');await loadAll()}}]);
+  const sync=()=>{const tp=ov.querySelector('[name=tipo]').value,it=ativos.find(i=>i.id===+ov.querySelector('[name=item]').value);
+    ov.querySelector('#mUn').textContent=it?'em '+it.unidade:'';
+    ov.querySelector('#mValW').style.display=tp==='entrada'?'':'none';ov.querySelector('#mFornW').style.display=tp==='entrada'?'':'none';
+    ov.querySelector('#mHint').textContent=tp==='entrada'?'Se preencher o valor pago, ele entra como gasto no Financeiro e atualiza o custo por unidade do item.':'A saída só tira do estoque; não mexe no Financeiro.'};
+  ov.querySelector('[name=tipo]').onchange=sync;ov.querySelector('[name=item]').onchange=()=>{const it=ativos.find(i=>i.id===+ov.querySelector('[name=item]').value);if(it&&it.fornecedor_id)ov.querySelector('[name=forn]').value=it.fornecedor_id;sync()};sync();
+}
+
+/* ================= MOVIMENTAÇÕES ================= */
+let mMes=null,mTipo='todos';
+function vMovs(){
+  mMes=mMes||mesAtual();
+  $('#main').innerHTML=`<div class="ph"><h2>Entradas e saídas</h2><div class="acts"><input type="month" id="mMes" value="${mMes}" style="width:auto"><button class="btn" id="mNovo">+ Registrar</button></div></div>
+  <div class="chips" id="mChips">${[['todos','Todas'],['entrada','Entradas'],['saida','Saídas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===mTipo}">${l}</button>`).join('')}</div>
+  <div class="tw"><table><thead><tr><th>Data</th><th>Item</th><th class="n">Qtd</th><th class="n hide-sm">Valor</th><th class="hide-sm">Fornecedor / pedido</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>`;
+  const L=D.movs.filter(m=>m.data.startsWith(mMes)&&(mTipo==='todos'||m.tipo===mTipo));
+  const nomeItem=id=>D.estoque.find(i=>i.id===id)||{nome:'?',unidade:''};
+  $('#mBody').innerHTML=L.length?L.map(m=>{const it=nomeItem(m.item_id),f=D.forn.find(x=>x.id===m.fornecedor_id);return `<tr><td>${dbr(m.data)}</td><td><span class="pill ${m.tipo==='entrada'?'p-pago':'p-pendente'}">${m.tipo==='entrada'?'entrada':'saída'}</span> <b>${esc(it.nome)}</b>${m.obs?`<div class="muted" style="font-size:13px">${esc(m.obs)}</div>`:''}</td>
+    <td class="n">${m.tipo==='entrada'?'+':'−'}${nfmt(m.quantidade)} ${esc(it.unidade)}</td><td class="n hide-sm">${m.valor_total?brl(m.valor_total):'—'}</td><td class="hide-sm">${f?esc(f.nome):''}${m.pedido_id?` pedido #${m.pedido_id}`:''}</td>
+    <td><div class="acts-cell"><button class="btn sm ghost" data-del="${m.id}" aria-label="Apagar">Apagar</button></div></td></tr>`}).join(''):'<tr><td colspan="6" class="muted">Nada registrado neste mês.</td></tr>';
+  $('#mMes').onchange=e=>{mMes=e.target.value||mesAtual();vMovs()};
+  $('#mChips').onclick=e=>{const c=e.target.closest('.chip');if(c){mTipo=c.dataset.k;vMovs()}};
+  $('#mNovo').onclick=()=>movForm();
+  $('#mBody').onclick=e=>{const b=e.target.closest('[data-del]');if(b)confirmDel('Apagar este registro? O estoque volta a ser calculado sem ele.',async()=>{await q(sb.from('movimentacoes').delete().eq('id',+b.dataset.del));toast('Registro apagado');await loadAll()})};
+}
+
+/* ================= FINANCEIRO ================= */
+let fMes=null;
+function vFin(){
+  fMes=fMes||mesAtual();
+  const f=finMes(fMes);
+  const lanc=[
+    ...D.pags.filter(p=>p.data.startsWith(fMes)).map(p=>{const pe=D.pedidos.find(x=>x.id===p.pedido_id);return {d:p.data,t:'Recebido',desc:`Pedido #${p.pedido_id}${pe?' · '+pe.cliente_nome:''} (${p.forma})`,v:+p.valor}}),
+    ...D.pags.filter(p=>p.data.startsWith(fMes)&&+p.taxa>0).map(p=>({d:p.data,t:'Taxa',desc:`Taxa da maquininha · pedido #${p.pedido_id}`,v:-p.taxa})),
+    ...D.movs.filter(m=>m.tipo==='entrada'&&m.valor_total&&m.data.startsWith(fMes)).map(m=>{const it=D.estoque.find(i=>i.id===m.item_id),fo=D.forn.find(x=>x.id===m.fornecedor_id);return {d:m.data,t:'Compra',desc:`${it?it.nome:'Item'}${fo?' · '+fo.nome:''}`,v:-m.valor_total}}),
+    ...D.desp.filter(x=>x.data.startsWith(fMes)).map(x=>{const fo=D.forn.find(y=>y.id===x.fornecedor_id);return {d:x.data,t:'Despesa',desc:`${x.descricao} · ${x.categoria}${fo?' · '+fo.nome:''}`,v:-x.valor,id:x.id}})
+  ].sort((a,b)=>b.d.localeCompare(a.d));
+  const aReceber=D.pedidos.filter(p=>p.status!=='cancelado'&&+p.falta>0.005);
+  $('#main').innerHTML=`<div class="ph"><h2>Financeiro</h2><div class="acts"><input type="month" id="fMes" value="${fMes}" style="width:auto"><button class="btn" id="fDesp">+ Despesa</button></div></div>
+  <div class="kpis">
+    <div class="kpi"><span>Recebido</span><b class="num pos">${brl(f.receita)}</b></div>
+    <div class="kpi"><span>Compras de estoque</span><b class="num neg">${brl(f.compras)}</b></div>
+    <div class="kpi"><span>Outras despesas</span><b class="num neg">${brl(f.outras)}</b></div>
+    <div class="kpi"><span>Taxas de cartão</span><b class="num neg">${brl(f.taxas)}</b></div>
+    <div class="kpi"><span>Resultado</span><b class="num ${f.lucro>=0?'pos':'neg'}">${brl(f.lucro)}</b></div>
+  </div>
+  <div class="cols">
+    <div class="panel"><h3>Lançamentos do mês</h3>${lanc.length?`<table>${lanc.map(l=>`<tr><td style="white-space:nowrap">${dbr(l.d)}</td><td><span class="pill ${l.v>=0?'p-pago':'p-pendente'}">${l.t}</span> ${esc(l.desc)}</td><td class="n" style="color:${l.v>=0?'var(--ok)':'var(--bad)'}">${brl(l.v)}</td><td>${l.id?`<button class="btn sm ghost" data-dd="${l.id}">Apagar</button>`:''}</td></tr>`).join('')}</table>`:'<div class="empty">Nenhum lançamento neste mês.</div>'}</div>
+    <div class="panel"><h3>A receber</h3>${aReceber.length?`<table>${aReceber.map(p=>`<tr><td><a href="#" data-ped="${p.id}">#${p.id} · ${esc(p.cliente_nome)}</a><div class="muted" style="font-size:13px">${esc(p.status)}</div></td><td class="n">${brl(p.falta)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${brl(aReceber.reduce((s,p)=>s+ +p.falta,0))}</b></td></tr></table>`:'<div class="empty">Ninguém devendo.</div>'}</div>
+  </div>
+  <p class="muted" style="margin-top:12px;font-size:13px">Recebido entra pela data do pagamento. Compras são as entradas de estoque com valor pago. Despesas são gastos avulsos, como gráfica, frete e anúncios.</p>`;
+  $('#fMes').onchange=e=>{fMes=e.target.value||mesAtual();vFin()};
+  $('#fDesp').onclick=despForm;
+  $('#main').querySelectorAll('[data-dd]').forEach(b=>b.onclick=()=>confirmDel('Apagar esta despesa?',async()=>{await q(sb.from('despesas').delete().eq('id',+b.dataset.dd));toast('Despesa apagada');await loadAll()}));
+  $('#main').querySelectorAll('[data-ped]').forEach(a=>a.onclick=e=>{e.preventDefault();pedidoDetalhe(+a.dataset.ped)});
+}
+function despForm(){
+  modal('Nova despesa',`<label class="f">Descrição<input name="d" placeholder="Ex.: Tags da Resiliene (50 un)"></label>
+  <div class="row"><label class="f">Valor (R$)<input name="v" inputmode="decimal"></label><label class="f">Data<input type="date" name="dt" value="${today()}"></label>
+  <label class="f">Categoria<select name="c">${opts(CATS_DESP,'outros')}</select></label><label class="f">Fornecedor<select name="f">${fornOpts()}</select></label></div>
+  <p class="muted" style="margin:0;font-size:13px">Comprou algo que vai para o estoque (cera, vidro, caixa)? Registre como entrada no Estoque, com o valor pago. Assim conta no estoque e no Financeiro de uma vez.</p>`,
+  [{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+    const v=numIn(g('v'));if(!g('d')||!(v>0)){toast('Preencha descrição e valor');return false}
+    await q(sb.from('despesas').insert({descricao:g('d'),valor:v,data:g('dt')||today(),categoria:g('c'),fornecedor_id:g('f')?+g('f'):null}));toast('Despesa salva');await loadAll()}}]);
+}
+
+/* ================= FORNECEDORES ================= */
+function vForn(){
+  const gasto=id=>D.movs.filter(m=>m.fornecedor_id===id&&m.valor_total).reduce((s,m)=>s+ +m.valor_total,0)+D.desp.filter(x=>x.fornecedor_id===id).reduce((s,x)=>s+ +x.valor,0);
+  const ultima=id=>{const ds=[...D.movs.filter(m=>m.fornecedor_id===id).map(m=>m.data),...D.desp.filter(x=>x.fornecedor_id===id).map(x=>x.data)].sort();return ds.length?ds[ds.length-1]:null};
+  $('#main').innerHTML=`<div class="ph"><h2>Fornecedores</h2><div class="acts"><button class="btn" id="fNovo">+ Novo fornecedor</button></div></div><div class="list" id="fList"></div>`;
+  const l=$('#fList');
+  if(!D.forn.length)l.innerHTML='<div class="empty">Nenhum fornecedor cadastrado.</div>';
+  D.forn.forEach(f=>{const d=document.createElement('div');d.className='it click';d.tabIndex=0;const u=ultima(f.id);
+    d.innerHTML=`<div><div class="t">${esc(f.nome)}${f.cidade?` <span class="muted" style="font-weight:400">· ${esc(f.cidade)}</span>`:''}</div><div class="s">${esc(f.fornece||'')}${f.contato?' · '+esc(f.contato):''}</div></div><div class="r"><b class="num">${brl(gasto(f.id))}</b><span class="s">${u?'última compra '+dbr(u):'sem compras'}</span></div>`;
+    d.onclick=()=>fornForm(f);d.onkeydown=e=>{if(e.key==='Enter')fornForm(f)};l.append(d)});
+  $('#fNovo').onclick=()=>fornForm();
+}
+function fornForm(f){
+  const edit=!!f;f=f||{};
+  modal(edit?f.nome:'Novo fornecedor',`<label class="f">Nome<input name="n" value="${esc(f.nome||'')}"></label>
+  <div class="row"><label class="f">Contato <small>telefone, @, site</small><input name="c" value="${esc(f.contato||'')}"></label><label class="f">Cidade<input name="ci" value="${esc(f.cidade||'')}"></label></div>
+  <label class="f">O que fornece<input name="fo" value="${esc(f.fornece||'')}"></label>
+  <label class="f">Observações <small>prazo, pedido mínimo, forma de pagamento</small><textarea name="o">${esc(f.obs||'')}</textarea></label>`,
+  [...(edit?[{t:'Apagar',c:'danger sm',sp:true,fn:()=>{confirmDel(`Apagar o fornecedor ${f.nome}? As compras ficam registradas, só sem o nome dele.`,async()=>{await q(sb.from('fornecedores').delete().eq('id',f.id));toast('Fornecedor apagado');await loadAll()})}}]:[]),
+   {t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+    if(!g('n')){toast('Escreva o nome');return false}
+    const row={nome:g('n'),contato:g('c')||null,cidade:g('ci')||null,fornece:g('fo')||null,obs:g('o')||null};
+    if(edit)await q(sb.from('fornecedores').update(row).eq('id',f.id));else await q(sb.from('fornecedores').insert(row));
+    toast('Fornecedor salvo');await loadAll()}}]);
+}
+
+/* ================= CLIENTES ================= */
+let cBusca='';
+function vCli(){
+  $('#main').innerHTML=`<div class="ph"><h2>Clientes</h2><div class="acts"><input class="search" id="cBusca" placeholder="Buscar" value="${esc(cBusca)}"></div></div><div class="tw"><table><thead><tr><th>Cliente</th><th>Contato</th><th class="n">Pedidos</th><th class="n">Total comprado</th><th class="hide-sm">Último pedido</th></tr></thead><tbody id="cBody"></tbody></table></div>`;
+  const draw=()=>{const b=cBusca.toLowerCase();
+    const L=D.cli.filter(c=>!b||c.nome.toLowerCase().includes(b)||c.contato.toLowerCase().includes(b)).map(c=>{const ps=D.pedidos.filter(p=>p.cliente_id===c.id&&p.status!=='cancelado');return {c,n:ps.length,t:ps.reduce((s,p)=>s+ +p.total,0),u:ps.length?ps[0].criado_em:null}}).sort((a,b)=>b.t-a.t);
+    $('#cBody').innerHTML=L.length?L.map(({c,n,t,u})=>`<tr><td><b>${esc(c.nome)}</b></td><td class="ct">${contatoLink(c.contato_tipo,c.contato)}</td><td class="n">${n}</td><td class="n">${brl(t)}</td><td class="hide-sm">${u?dbr(ymd(u)):'—'}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">Nenhum cliente ainda. Eles aparecem aqui quando fazem um pedido.</td></tr>'};
+  $('#cBusca').oninput=e=>{cBusca=e.target.value;draw()};draw();
+}
+
+/* ================= AJUSTES ================= */
+function vAjustes(){
+  $('#main').innerHTML=`<div class="ph"><h2>Ajustes</h2></div>
+  <div class="cols"><div class="panel"><h3>Preços das velas</h3><p class="muted" style="margin-top:0">O site usa estes preços para calcular o pedido do cliente.</p>
+  <div style="display:grid;gap:12px">${D.precos.map(p=>`<label class="f">${esc(vidroNome(p.recipiente))}<input data-rec="${esc(p.recipiente)}" inputmode="decimal" value="${String(+p.preco).replace('.',',')}"></label>`).join('')}</div>
+  <button class="btn dark" id="aSave" style="margin-top:14px">Salvar preços</button></div>
+  <div class="panel"><h3>Sua conta</h3><p class="muted" style="margin-top:0">Troque a senha do painel.</p><button class="btn ghost" id="aPass">Trocar senha</button></div></div>`;
+  $('#aSave').onclick=async()=>{for(const i of document.querySelectorAll('[data-rec]')){const v=numIn(i.value);if(v>=0)await q(sb.from('precos').update({preco:v}).eq('recipiente',i.dataset.rec))}toast('Preços salvos');await loadAll()};
+  $('#aPass').onclick=newPassword;
+}
+})();
+</script>
+</body>
+</html>

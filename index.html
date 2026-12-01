@@ -6,14 +6,9 @@
 <title>Âmbar · Velas Aromáticas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-/*
-VOICE: calmo, elegante, artesanal: poucas cores, muito ar, detalhe fino.
-IDEA: a etiqueta retangular 5,5 × 3 cm colada no vidro. Cada fragrância é uma etiqueta e a página inteira se comporta como o rótulo.
-PICTURE: copo whisky de vidro aceso, com a tampa de pinus encostada ao lado, num halo quente cor de mel.
-COLOUR and TYPE: âmbar-caramelo profundo, branco, mel e madeira clara; Libre Baskerville + Work Sans (as fontes do rótulo).
-LAYOUT: faixa âmbar no topo, os dois vidros, fragrâncias filtráveis, cuidados, empresas, sobre e encomenda em faixas largas.
-*/
 :root{color-scheme:light dark;
   --bg:light-dark(#ffffff,#120d08);
   --ink:light-dark(#1d140b,#f3ece2);
@@ -23,7 +18,8 @@ LAYOUT: faixa âmbar no topo, os dois vidros, fragrâncias filtráveis, cuidados
   --honey:light-dark(#9c5f12,#e3a955);
   --gold:#e9b96a;
   --soft:light-dark(#f6efe5,#1c140c);
-  --line:light-dark(#e8dccb,#3a2a1a)}
+  --line:light-dark(#e8dccb,#3a2a1a);
+  --bad:light-dark(#a8321e,#f08b72)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:72px}
@@ -44,10 +40,11 @@ header{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--deep-i
 .nav .logo{font-size:20px;text-decoration:none;margin-right:auto}
 .nav a.l{text-decoration:none;font-size:15px;opacity:.85;padding:10px 2px}
 .nav a.l:hover{opacity:1}
-.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 24px;border-radius:999px;background:var(--gold);color:#24160a;font-weight:600;text-decoration:none;font-size:16px;border:0;cursor:pointer;font-family:inherit}
-.btn:focus-visible,.nav a:focus-visible,.lab:focus-visible,.chip:focus-visible,.x:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 24px;border-radius:999px;background:var(--gold);color:#24160a;font-weight:600;text-decoration:none;font-size:16px;border:0;cursor:pointer;font-family:inherit}
+.btn:focus-visible,.nav a:focus-visible,.lab:focus-visible,.chip:focus-visible,.x:focus-visible,.opt:focus-within,.of input:focus-visible,.of select:focus-visible,.of textarea:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .btn.ghost{background:transparent;color:inherit;border:1.5px solid currentColor}
 .btn.dark{background:var(--deep);color:var(--deep-ink)}
+.btn[disabled]{opacity:.55;cursor:wait}
 
 .hero{background:var(--deep);color:var(--deep-ink)}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,5vw,72px);align-items:center}
@@ -58,11 +55,15 @@ header{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--deep-i
 .hero .count{display:flex;gap:28px;flex-wrap:wrap;margin-top:30px;color:#e2d6c4;font-size:15px}
 .hero .count b{display:block;font-family:"Libre Baskerville",serif;font-weight:400;font-size:30px;color:var(--gold)}
 .art svg{overflow:visible;width:100%;max-width:540px;margin:0 auto;display:block;aspect-ratio:56/52}
-.flame{transform-origin:280px 150px;animation:flick 2.6s ease-in-out infinite}
-@keyframes flick{0%,100%{transform:scale(1) rotate(0)}40%{transform:scale(1.04,1.08) rotate(-2deg)}70%{transform:scale(.97,1.02) rotate(1.5deg)}}
-@media (prefers-reduced-motion:reduce){.flame{animation:none}html{scroll-behavior:auto}}
+.flame{transform-origin:280px 205px;animation:flick 2.3s ease-in-out infinite}
+.flame .core{animation:core 1.7s ease-in-out infinite}
+@keyframes flick{0%,100%{transform:scale(1,1) rotate(0)}18%{transform:scale(.99,1.025) rotate(-.8deg)}37%{transform:scale(1.01,.985) rotate(.5deg)}55%{transform:scale(.995,1.03) rotate(-.4deg)}74%{transform:scale(1.005,.99) rotate(.9deg)}88%{transform:scale(.99,1.015) rotate(-.3deg)}}
+@keyframes core{0%,100%{opacity:.85}30%{opacity:.7}60%{opacity:.9}80%{opacity:.75}}
+.halo{transform-origin:280px 170px;animation:halo 3.1s ease-in-out infinite}
+.halo2{transform-origin:280px 170px;animation:halo 4.3s ease-in-out infinite reverse}
+@keyframes halo{0%,100%{opacity:1;transform:scale(1)}22%{opacity:.86;transform:scale(.985)}41%{opacity:.97;transform:scale(1.02)}63%{opacity:.82;transform:scale(.99)}81%{opacity:.94;transform:scale(1.012)}}
+@media (prefers-reduced-motion:reduce){.flame,.flame .core,.halo,.halo2{animation:none}html{scroll-behavior:auto}}
 
-/* os vidros */
 .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,36px);margin-top:34px}
 .prod{background:var(--soft);border-radius:22px;padding:clamp(22px,3vw,36px);display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:24px;align-items:center}
 .prod svg{width:100%;max-width:190px;display:block;margin:0 auto}
@@ -78,7 +79,6 @@ header{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--deep-i
 .wicks h3{font-size:19px;margin-bottom:6px}
 .wicks p{color:var(--mute);margin:0}
 
-/* fragrâncias */
 .head{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:end;justify-content:space-between}
 .chips{display:flex;flex-wrap:wrap;gap:10px;margin:30px 0 8px}
 .chip{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:500 15px "Work Sans",sans-serif;cursor:pointer}
@@ -93,7 +93,6 @@ header{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--deep-i
 .meta{display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:14px;color:var(--mute)}
 .meta .hi{color:var(--honey);font-weight:600}
 
-/* ficha */
 .sheet{position:fixed;inset:0;z-index:20;display:none;place-items:end center;background:rgba(18,12,6,.55)}
 .sheet.open{display:grid}
 .card{background:var(--bg);color:var(--ink);width:min(640px,100%);max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:28px clamp(20px,5vw,40px) 34px;position:relative}
@@ -121,10 +120,48 @@ header{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--deep-i
 .perks h3{font-size:20px;margin-bottom:8px}
 .perks p{color:var(--mute)}
 
-.order{background:var(--deep);color:var(--deep-ink);text-align:center}
-.order h2{margin-bottom:14px}
-.order p{margin:0 auto 26px;color:#e2d6c4}
-.handle{font-family:"Libre Baskerville",serif;font-style:italic;font-size:clamp(22px,3vw,30px);display:block;margin:0 0 22px;color:var(--gold)}
+/* ---------- pedido ---------- */
+.order{background:var(--deep);color:var(--deep-ink)}
+.order .intro{text-align:center;margin-bottom:34px}
+.order .intro p{margin:12px auto 0;color:#e2d6c4}
+.of{background:var(--bg);color:var(--ink);border-radius:24px;padding:clamp(20px,4vw,44px);max-width:860px;margin:0 auto;display:grid;gap:30px}
+.of fieldset{border:0;margin:0;padding:0;display:grid;gap:16px}
+.of legend{font-family:"Libre Baskerville",serif;font-size:22px;padding:0;margin-bottom:14px;display:flex;gap:12px;align-items:center}
+.of legend i{font-style:normal;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--honey);color:var(--honey);display:inline-grid;place-items:center;font-size:15px;flex:none}
+.of label.f{display:grid;gap:6px;font-weight:500;font-size:15px}
+.of label.f small{color:var(--mute);font-weight:400}
+.of input[type=text],.of input[type=tel],.of select,.of textarea{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:16px "Work Sans",sans-serif;padding:10px 14px}
+.of textarea{min-height:84px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.opt{position:relative;display:flex;gap:12px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;min-height:56px}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt:has(input:checked){border-color:var(--honey);background:var(--soft);box-shadow:inset 0 0 0 1px var(--honey)}
+.opt b{display:block;font-weight:600;font-size:15px}
+.opt span{font-size:14px;color:var(--mute)}
+.opt .pr{margin-left:auto;font-family:"Libre Baskerville",serif;color:var(--honey);white-space:nowrap}
+.qty{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:999px;overflow:hidden}
+.qty button{width:48px;height:48px;border:0;background:transparent;color:var(--ink);font-size:22px;cursor:pointer}
+.qty output{min-width:36px;text-align:center;font-weight:600;font-size:17px}
+.addrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.addrow .btn{flex:1 1 220px}
+.cart{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.cart li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.cart li b{font-family:"Libre Baskerville",serif;font-weight:400;font-style:italic;font-size:17px}
+.cart li span{display:block;font-size:14px;color:var(--mute)}
+.cart .rm{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;font-size:18px}
+.cart .empty{display:block;color:var(--mute);padding:14px 0;border-bottom:1px solid var(--line)}
+.tot{display:flex;justify-content:space-between;align-items:baseline;padding-top:8px}
+.tot strong{font-family:"Libre Baskerville",serif;font-weight:400;font-size:28px;color:var(--honey)}
+.note{background:var(--soft);border-radius:14px;padding:14px 16px;color:var(--mute);font-size:14px;margin:0;max-width:none}
+.err{color:var(--bad);font-weight:500;margin:0}
+.hp{position:absolute;left:-9999px}
+.done{text-align:center;padding:24px 0}
+.done h3{font-size:clamp(26px,4vw,34px);margin:10px 0 12px}
+.done p{margin:0 auto 18px;color:var(--mute)}
+.done .num{font-family:"Libre Baskerville",serif;color:var(--honey);font-size:20px}
+.alt{text-align:center;margin-top:22px;color:#e2d6c4;font-size:15px}
+.alt a{color:var(--gold)}
+
 footer{padding:26px max(5vw,18px);font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
 footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-between}
 
@@ -141,6 +178,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   .prod{grid-template-columns:minmax(0,1fr)}.prod svg{max-width:150px}
   .wicks{grid-template-columns:minmax(0,1fr)}
   .pyr li{grid-template-columns:minmax(0,1fr);gap:2px}
+  .two{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 </head>
@@ -153,7 +191,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     <a class="l" href="#fragrancias">Fragrâncias</a>
     <a class="l" href="#cuidados">Cuidados</a>
     <a class="l" href="#empresas">Empresas</a>
-    <a class="btn" href="https://www.instagram.com/importadoambar/" target="_blank" rel="noopener">Encomendar</a>
+    <a class="btn" href="#encomendar">Fazer pedido</a>
   </nav>
 </header>
 
@@ -164,43 +202,40 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <h1>Vidro, madeira e um perfume que fica na casa.</h1>
       <p>Velas feitas à mão em Joinville, em copo de vidro com tampa de pinus. Escolha o tamanho, o pavio e a fragrância e acenda um pequeno ritual.</p>
       <div class="ctas">
-        <a class="btn" href="#fragrancias">Conhecer as fragrâncias</a>
-        <a class="btn ghost" href="#velas">Ver os vidros</a>
+        <a class="btn" href="#encomendar">Fazer meu pedido</a>
+        <a class="btn ghost" href="#fragrancias">Conhecer as fragrâncias</a>
       </div>
       <div class="count"><span><b id="nTotal">25</b>fragrâncias</span><span><b>2</b>tamanhos de vidro</span><span><b>2</b>tipos de pavio</span></div>
     </div>
     <div class="art">
       <svg viewBox="0 0 560 520" role="img" aria-label="Vela Âmbar acesa em copo de vidro, com a tampa de madeira ao lado">
         <defs>
-          <radialGradient id="glow" cx="48%" cy="30%" r="55%"><stop offset="0" stop-color="#ffc977" stop-opacity=".55"/><stop offset=".45" stop-color="#f0a83a" stop-opacity=".15"/><stop offset="1" stop-color="#f0a83a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd58a" stop-opacity=".6"/><stop offset=".25" stop-color="#ffc066" stop-opacity=".32"/><stop offset=".55" stop-color="#f0a83a" stop-opacity=".14"/><stop offset="1" stop-color="#f0a83a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="glow2" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".22"/><stop offset=".5" stop-color="#f0a83a" stop-opacity=".08"/><stop offset="1" stop-color="#f0a83a" stop-opacity="0"/></radialGradient>
           <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".18" stop-color="#fff" stop-opacity=".08"/><stop offset=".8" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".32"/></linearGradient>
           <linearGradient id="wax" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e9d9bd"/><stop offset=".45" stop-color="#fbf3e4"/><stop offset="1" stop-color="#dcc8a6"/></linearGradient>
           <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecd2a4"/><stop offset=".5" stop-color="#d7b27a"/><stop offset="1" stop-color="#b88a50"/></linearGradient>
           <linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d6"/><stop offset=".55" stop-color="#f6b94a"/><stop offset="1" stop-color="#d9731c"/></linearGradient>
         </defs>
-        <circle cx="280" cy="235" r="235" fill="url(#glow)"/>
+        <circle class="halo2" cx="280" cy="170" r="400" fill="url(#glow2)"/>
+        <circle class="halo" cx="280" cy="170" r="290" fill="url(#glow)"/>
         <ellipse cx="300" cy="468" rx="230" ry="24" fill="#000" opacity=".3"/>
-        <!-- tampa de pinus encostada -->
         <g transform="translate(455 340) rotate(-12)">
           <rect x="-24" y="-120" width="48" height="240" rx="24" fill="#a77a42"/>
           <rect x="-34" y="-120" width="48" height="240" rx="24" fill="url(#wood)"/>
           <path d="M-22 -80 q8 80 0 160 M-12 -100 q10 100 0 200 M-2 -85 q6 85 0 170" stroke="#b88a50" stroke-width="2" fill="none" opacity=".6"/>
         </g>
-        <!-- cera -->
         <path d="M168 236 L180 438 Q182 456 200 456 L360 456 Q378 456 380 438 L392 236 Z" fill="url(#wax)"/>
         <ellipse cx="280" cy="236" rx="112" ry="18" fill="#fff8ea"/>
-        <!-- vidro -->
         <path d="M158 168 L172 440 Q174 466 200 466 L360 466 Q386 466 388 440 L402 168 Z" fill="url(#glass)" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
         <path d="M176 440 Q178 462 200 462 L360 462 Q382 462 384 440" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="10"/>
         <ellipse cx="280" cy="168" rx="122" ry="20" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2.5"/>
         <path d="M172 190 L184 420" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>
-        <!-- pavio e chama -->
         <rect x="277" y="200" width="6" height="36" rx="2" fill="#2b2118"/>
         <g class="flame">
           <path d="M280 110 C258 152 256 180 268 202 C274 213 286 213 292 202 C304 180 302 152 280 110z" fill="url(#fl)"/>
-          <path d="M280 160 C272 178 272 192 276 199 C278 203 282 203 284 199 C288 192 288 178 280 160z" fill="#fff" opacity=".85"/>
+          <path class="core" d="M280 160 C272 178 272 192 276 199 C278 203 282 203 284 199 C288 192 288 178 280 160z" fill="#fff" opacity=".85"/>
         </g>
-        <!-- etiqueta 5,5 x 3 -->
         <g transform="translate(280 352)">
           <rect x="-77" y="-42" width="154" height="84" rx="4" fill="#fff"/>
           <rect x="-71" y="-36" width="142" height="72" rx="2" fill="none" stroke="#d8c7ad"/>
@@ -217,18 +252,18 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   <div class="wrap">
     <p class="kicker">as velas</p>
     <h2>Dois vidros, a mesma vela feita à mão</h2>
-    <p class="lead">As duas têm vidro transparente, tampa de pinus e a etiqueta Âmbar com o nome da fragrância. Depois que a vela acaba, o copo lavado vira copo, porta-lápis ou vaso.</p>
+    <p class="lead">As duas têm vidro transparente, tampa de pinus e a etiqueta Âmbar com o nome da fragrância. Depois que a vela acaba, o vidro lavado vira porta-joias, porta-lápis, porta-algodão ou vasinho de suculenta.</p>
     <div class="duo">
       <article class="prod">
         <svg viewBox="0 0 200 220" aria-hidden="true" id="jarW"></svg>
         <div>
           <h3>Copo Whisky · 160 g</h3>
-          <p class="price">R$ 50,00</p>
+          <p class="price" data-preco="whisky">R$ 50,00</p>
           <p>O tamanho para ficar na sala, no quarto ou no lavabo, e para presentear.</p>
           <ul class="specs">
             <li><span>Peso da vela</span><b>160 g</b></li>
             <li><span>Capacidade do copo</span><b>265 ml</b></li>
-            <li><span>Medidas</span><b>8 × 7,9 cm</b></li>
+            <li><span>Diâmetro</span><b>8 cm</b></li>
             <li><span>Tampa</span><b>Madeira pinus</b></li>
           </ul>
         </div>
@@ -236,13 +271,13 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <article class="prod">
         <svg viewBox="0 0 200 220" aria-hidden="true" id="jarP"></svg>
         <div>
-          <h3>Pote de vidro · 95 g</h3>
-          <p class="price">R$ 35,00</p>
+          <h3>Recipiente de vidro · 95 g</h3>
+          <p class="price" data-preco="pote">R$ 35,00</p>
           <p>Menor, para a mesa de cabeceira, o escritório ou uma lembrancinha.</p>
           <ul class="specs">
             <li><span>Peso da vela</span><b>95 g</b></li>
-            <li><span>Capacidade do copo</span><b>150 ml</b></li>
-            <li><span>Medidas</span><b>cerca de 7 cm de diâmetro</b></li>
+            <li><span>Capacidade do recipiente</span><b>150 ml</b></li>
+            <li><span>Diâmetro</span><b>7 cm</b></li>
             <li><span>Tampa</span><b>Madeira pinus</b></li>
           </ul>
         </div>
@@ -250,7 +285,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </div>
     <div class="wicks">
       <div><h3>Pavio de algodão</h3><p>Chama calma e estável. O clássico, para todos os dias. Mesmo preço nos dois pavios.</p></div>
-      <div><h3>Pavio de madeira</h3><p>Crepita baixinho, como uma lareira. Um detalhe a mais para dias frios e para presentear.</p></div>
+      <div><h3>Pavio de madeira</h3><p>Crepita baixinho, como uma lareira. Um detalhe a mais para dias frios e para mais aconchego.</p></div>
     </div>
   </div>
 </section>
@@ -276,8 +311,8 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     <h3 id="sTitle"></h3>
     <p id="sDesc" style="color:var(--mute)"></p>
     <div id="sBody"></div>
-    <p class="avail">Disponível no Copo Whisky (R$ 50,00) e no Pote de vidro (R$ 35,00), com pavio de algodão ou de madeira.</p>
-    <a class="btn dark" href="https://www.instagram.com/importadoambar/" target="_blank" rel="noopener">Quero esta fragrância</a>
+    <p class="avail">Disponível no Copo Whisky e no Recipiente de vidro, com pavio de algodão ou de madeira.</p>
+    <button class="btn dark" id="sWant">Quero esta fragrância</button>
   </div>
 </div>
 
@@ -307,7 +342,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <div>
         <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="18" width="32" height="22" rx="2"/><path d="M6 12h36v6H6zM24 12v28"/><path d="M24 12c-3-6-10-6-10-1 0 3 6 1 10 1zM24 12c3-6 10-6 10-1 0 3-6 1-10 1z"/></svg>
         <h3>Pedidos em quantidade</h3>
-        <p>Quanto maior o pedido, menor o valor por unidade. Peça a tabela pelo Instagram.</p>
+        <p>Quanto maior o pedido, menor o valor por unidade. Faça o pedido aqui no site e conte nas observações que é para empresa.</p>
       </div>
       <div>
         <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 10h20l-2 30H16z"/><path d="M12 10h24"/><path d="M18 22h12"/></svg>
@@ -327,16 +362,101 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   <div class="wrap">
     <p class="kicker">sobre a Âmbar</p>
     <h2>Pequenos rituais para deixar a casa mais aconchegante</h2>
-    <p class="lead">A Âmbar nasceu em Joinville, Santa Catarina, como loja de importados e agora também cria as próprias velas aromáticas. Cada vela é produzida à mão pela Julia Bosco Mafra, em pequenos lotes, com atenção a cada detalhe, da cera à etiqueta.</p>
+    <p class="lead">A Âmbar nasceu em Joinville, Santa Catarina, como loja de importados e agora também cria as próprias velas aromáticas. Cada vela é produzida à mão pela Julia, em pequenos lotes, com atenção a cada detalhe, da cera à etiqueta.</p>
   </div>
 </section>
 
 <section class="band order" id="encomendar">
   <div class="wrap">
-    <h2>Encomende a sua</h2>
-    <p>Copo Whisky R$ 50,00 · Pote de vidro R$ 35,00. Os pedidos são feitos pelo Instagram: mande uma mensagem com o vidro, o pavio e a fragrância que você quer.</p>
-    <span class="handle">@importadoambar</span>
-    <a class="btn" href="https://www.instagram.com/importadoambar/" target="_blank" rel="noopener">Chamar no Instagram</a>
+    <div class="intro">
+      <p class="kicker" style="color:var(--gold)">encomenda</p>
+      <h2>Monte o seu pedido</h2>
+      <p>Escolha as velas e deixe seu WhatsApp ou Instagram. Você não paga nada agora: a Julia chama você para confirmar, combinar o pagamento e a entrega.</p>
+    </div>
+
+    <form class="of" id="of" novalidate>
+      <div id="ofBody" style="display:grid;gap:30px">
+        <fieldset>
+          <legend><i>1</i>Escolha a vela</legend>
+          <label class="f">Fragrância
+            <select id="oFra" required></select>
+          </label>
+          <div>
+            <div class="f" style="font-weight:500;font-size:15px;margin-bottom:6px" id="lblVid">Vidro</div>
+            <div class="two" role="radiogroup" aria-labelledby="lblVid">
+              <label class="opt"><input type="radio" name="vidro" value="whisky" checked><div><b>Copo Whisky</b><span>160 g · 265 ml</span></div><span class="pr" data-preco="whisky">R$ 50,00</span></label>
+              <label class="opt"><input type="radio" name="vidro" value="pote"><div><b>Recipiente de vidro</b><span>95 g · 150 ml</span></div><span class="pr" data-preco="pote">R$ 35,00</span></label>
+            </div>
+          </div>
+          <div>
+            <div class="f" style="font-weight:500;font-size:15px;margin-bottom:6px" id="lblPav">Pavio</div>
+            <div class="two" role="radiogroup" aria-labelledby="lblPav">
+              <label class="opt"><input type="radio" name="pavio" value="algodão" checked><div><b>Algodão</b><span>chama calma</span></div></label>
+              <label class="opt"><input type="radio" name="pavio" value="madeira"><div><b>Madeira</b><span>crepita como lareira</span></div></label>
+            </div>
+          </div>
+          <div class="addrow">
+            <div class="qty" aria-label="Quantidade">
+              <button type="button" id="qMinus" aria-label="Diminuir quantidade">−</button>
+              <output id="qVal" aria-live="polite">1</output>
+              <button type="button" id="qPlus" aria-label="Aumentar quantidade">+</button>
+            </div>
+            <button type="button" class="btn dark" id="addBtn">Adicionar ao pedido</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><i>2</i>Seu pedido</legend>
+          <ul class="cart" id="cart" aria-live="polite"></ul>
+          <div class="tot"><span>Total das velas</span><strong id="tot">R$ 0,00</strong></div>
+          <p class="note">Entrega em Joinville: o valor do frete é combinado com você. Retirada sem custo.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend><i>3</i>Seus dados</legend>
+          <label class="f">Seu nome
+            <input type="text" id="oNome" autocomplete="name" required maxlength="120">
+          </label>
+          <div>
+            <div class="f" style="font-weight:500;font-size:15px;margin-bottom:6px" id="lblCt">Como a Julia fala com você?</div>
+            <div class="two" role="radiogroup" aria-labelledby="lblCt">
+              <label class="opt"><input type="radio" name="ct" value="whatsapp" checked><div><b>WhatsApp</b></div></label>
+              <label class="opt"><input type="radio" name="ct" value="instagram"><div><b>Instagram</b></div></label>
+            </div>
+          </div>
+          <label class="f"><span id="ctLbl">Seu WhatsApp com DDD</span>
+            <input type="tel" id="oCont" required maxlength="120" placeholder="(47) 99999-9999" autocomplete="tel">
+          </label>
+          <div>
+            <div class="f" style="font-weight:500;font-size:15px;margin-bottom:6px" id="lblEnt">Entrega</div>
+            <div class="two" role="radiogroup" aria-labelledby="lblEnt">
+              <label class="opt"><input type="radio" name="ent" value="retirada" checked><div><b>Retirar</b><span>em Joinville, sem custo</span></div></label>
+              <label class="opt"><input type="radio" name="ent" value="entrega"><div><b>Receber em casa</b><span>frete a combinar</span></div></label>
+            </div>
+          </div>
+          <label class="f" id="endWrap" hidden>Endereço com bairro e cidade
+            <textarea id="oEnd" maxlength="300" autocomplete="street-address"></textarea>
+          </label>
+          <label class="f">Observações <small>presente, data que precisa, pedido para empresa…</small>
+            <textarea id="oObs" maxlength="1000"></textarea>
+          </label>
+          <label class="hp" aria-hidden="true">Não preencha <input type="text" id="oHp" tabindex="-1" autocomplete="off"></label>
+        </fieldset>
+
+        <p class="err" id="oErr" role="alert"></p>
+        <button class="btn" type="submit" id="sendBtn" style="justify-self:stretch">Enviar pedido</button>
+      </div>
+
+      <div class="done" id="ofDone" hidden tabindex="-1">
+        <p class="kicker">obrigada!</p>
+        <h3>Pedido recebido</h3>
+        <p class="num" id="doneNum"></p>
+        <p id="doneMsg"></p>
+        <button type="button" class="btn dark" id="again">Fazer outro pedido</button>
+      </div>
+    </form>
+
+    <p class="alt">Prefere conversar? Chame no Instagram <a href="https://www.instagram.com/importadoambar/" target="_blank" rel="noopener">@importadoambar</a>.</p>
   </div>
 </section>
 
@@ -350,7 +470,6 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
 <script>
 {
 const FAM={g:'Gourmand & festivo',f:'Floral',c:'Fresco & cítrico',a:'Amadeirado & âmbar'};
-// n: nome · f: família · d: descrição · t/m/b: notas de saída, coração e fundo (vazio = notas em breve)
 const E=[
  {n:'Âmbar Signature',f:'a',hi:'Assinatura da casa'},
  {n:'Merry Cookie',f:'g',hi:'Favorita da casa'},
@@ -373,7 +492,7 @@ const E=[
  {n:'Thé Blanc & Sauge',f:'c',d:'Chá branco e sálvia: limpo, sereno e acolhedor.',t:'Sálvia, bergamota, folhas verdes e cardamomo',m:'Frésia, jasmim, chá branco e noz-moscada',b:'Musk, âmbar e madeira aveludada'},
  {n:'Bergamote Épicée',f:'c',d:'Bergamota e limão aquecidos por canela e cravo.',t:'Limão, canela e bergamota',m:'Cravo, jasmim e gerânio',b:'Musk'},
  {n:'Pamplemousse Rosé',f:'c'},
- {n:'Côte Pacifique',f:'c'},
+ {n:'Beach Waves',f:'c'},
  {n:'Santal Crème',f:'a',d:'Sândalo cremoso com cardamomo, pimenta preta e um toque de violeta.',t:'Cardamomo e pimenta preta',m:'Íris, violeta e jasmim',b:'Musk, cedro, vetiver, sândalo e patchouli'},
  {n:'Vétiver Doré',f:'a',d:'Vetiver terroso adoçado por baunilha dourada e madeira de cashmere.',t:'Limão, pomelo e cardamomo',m:'Chá e madeira de cashmere',b:'Musk, vetiver e baunilha'},
  {n:"Désert d'Hiver"},
@@ -381,7 +500,6 @@ const E=[
  {n:'Amour Fou'}
 ];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// desenho dos vidros: w = largura, h = altura do copo
 function jar(w,h){
   const x0=100-w/2,x1=100+w/2,top=200-h,wax=top+h*.22,lid=top-16;
   return `<ellipse cx="100" cy="206" rx="${w/2+14}" ry="8" fill="#000" opacity=".18"/>
@@ -406,9 +524,9 @@ function drawGrid(){
      <div class="meta"><span>${esc(FAM[e.f]||'Coleção Âmbar')}</span>${e.hi?`<span class="hi">${esc(e.hi)}</span>`:''}</div></div>`).join('');
 }
 chips.addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)return;cur=b.dataset.k;drawChips();drawGrid()});
-const sheet=document.getElementById('sheet');let last=null;
+const sheet=document.getElementById('sheet');let last=null,openIdx=0;
 function open(i){
-  const e=E[i];last=document.activeElement;
+  const e=E[i];last=document.activeElement;openIdx=i;
   document.getElementById('sFam').textContent=FAM[e.f]||'Coleção Âmbar';
   document.getElementById('sTitle').textContent=e.n;
   document.getElementById('sDesc').textContent=e.d||'';
@@ -423,6 +541,82 @@ document.getElementById('close').addEventListener('click',close);
 sheet.addEventListener('click',ev=>{if(ev.target===sheet)close()});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&sheet.classList.contains('open'))close()});
 drawChips();drawGrid();
+
+/* ================= PEDIDO ================= */
+const $=id=>document.getElementById(id);
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const PRECO={whisky:50,pote:35};
+const NOME_VIDRO={whisky:'Copo Whisky',pote:'Recipiente de vidro'};
+const cart=[];let qty=1;
+
+// lista de fragrâncias agrupada por família
+const fra=$('oFra');
+fra.innerHTML='<option value="">Escolha a fragrância</option>'+
+  Object.entries(FAM).map(([k,l])=>`<optgroup label="${esc(l)}">${E.filter(e=>e.f===k).map(e=>`<option>${esc(e.n)}</option>`).join('')}</optgroup>`).join('')+
+  (E.some(e=>!e.f)?`<optgroup label="Coleção Âmbar">${E.filter(e=>!e.f).map(e=>`<option>${esc(e.n)}</option>`).join('')}</optgroup>`:'');
+
+function showPrices(){document.querySelectorAll('[data-preco]').forEach(el=>{const v=PRECO[el.dataset.preco];if(v!=null)el.textContent=brl(v)})}
+const val=n=>document.querySelector(`input[name=${n}]:checked`).value;
+$('qMinus').onclick=()=>{qty=Math.max(1,qty-1);$('qVal').textContent=qty};
+$('qPlus').onclick=()=>{qty=Math.min(50,qty+1);$('qVal').textContent=qty};
+
+function drawCart(){
+  const c=$('cart');
+  if(!cart.length){c.innerHTML='<li class="empty" style="display:block">Nenhuma vela ainda. Escolha acima e toque em “Adicionar ao pedido”.</li>';$('tot').textContent=brl(0);return}
+  c.innerHTML=cart.map((it,i)=>`<li><div><b>${esc(it.fragrancia)}</b><span>${it.quantidade} × ${esc(NOME_VIDRO[it.recipiente])} · pavio de ${esc(it.pavio)}</span></div><span>${brl(PRECO[it.recipiente]*it.quantidade)}</span><button type="button" class="rm" data-i="${i}" aria-label="Tirar ${esc(it.fragrancia)} do pedido">×</button></li>`).join('');
+  $('tot').textContent=brl(cart.reduce((s,it)=>s+PRECO[it.recipiente]*it.quantidade,0));
+}
+$('cart').addEventListener('click',ev=>{const b=ev.target.closest('.rm');if(b){cart.splice(+b.dataset.i,1);drawCart()}});
+$('addBtn').onclick=()=>{
+  $('oErr').textContent='';
+  if(!fra.value){$('oErr').textContent='Escolha a fragrância antes de adicionar.';fra.focus();return}
+  const it={fragrancia:fra.value,recipiente:val('vidro'),pavio:val('pavio'),quantidade:qty};
+  const same=cart.find(x=>x.fragrancia===it.fragrancia&&x.recipiente===it.recipiente&&x.pavio===it.pavio);
+  if(same)same.quantidade+=qty;else cart.push(it);
+  qty=1;$('qVal').textContent=1;fra.value='';drawCart();
+};
+document.querySelectorAll('input[name=ct]').forEach(r=>r.onchange=()=>{
+  const ig=val('ct')==='instagram';
+  $('ctLbl').textContent=ig?'Seu @ do Instagram':'Seu WhatsApp com DDD';
+  $('oCont').type=ig?'text':'tel';$('oCont').placeholder=ig?'@seuperfil':'(47) 99999-9999';
+  $('oCont').autocomplete=ig?'off':'tel';
+});
+document.querySelectorAll('input[name=ent]').forEach(r=>r.onchange=()=>{$('endWrap').hidden=val('ent')!=='entrega'});
+
+// "Quero esta fragrância" na ficha
+$('sWant').onclick=()=>{fra.value=E[openIdx].n;close();$('encomendar').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});setTimeout(()=>$('addBtn').focus({preventScroll:true}),500)};
+
+// banco de dados
+const CFG=window.AMBAR_CONFIG||{};
+let sb=null;
+try{if(window.supabase&&CFG.SUPABASE_URL&&/^https:\/\//.test(CFG.SUPABASE_URL))sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{auth:{persistSession:false}})}catch(e){sb=null}
+if(sb){sb.from('precos').select('recipiente,preco').then(({data})=>{if(data){data.forEach(p=>PRECO[p.recipiente]=+p.preco);showPrices();drawCart()}})}
+
+$('of').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const err=$('oErr');err.textContent='';
+  if($('oHp').value)return;
+  // se a pessoa escolheu uma fragrância e esqueceu de clicar em adicionar, adiciona
+  if(!cart.length&&fra.value)$('addBtn').click();
+  if(!cart.length){err.textContent='Escolha pelo menos uma vela e toque em “Adicionar ao pedido”.';fra.focus();return}
+  const nome=$('oNome').value.trim(),cont=$('oCont').value.trim(),ent=val('ent');
+  if(nome.length<2){err.textContent='Escreva o seu nome.';$('oNome').focus();return}
+  if(cont.length<3){err.textContent=val('ct')==='instagram'?'Escreva o seu @ do Instagram.':'Escreva o seu WhatsApp com DDD.';$('oCont').focus();return}
+  if(ent==='entrega'&&$('oEnd').value.trim().length<5){err.textContent='Escreva o endereço para a entrega.';$('oEnd').focus();return}
+  if(!sb){err.innerHTML='Não conseguimos enviar agora. Mande o seu pedido pelo Instagram <a href="https://www.instagram.com/importadoambar/" target="_blank" rel="noopener">@importadoambar</a>.';return}
+  const btn=$('sendBtn');btn.disabled=true;btn.textContent='Enviando…';
+  const dados={nome,contato_tipo:val('ct'),contato:cont,entrega:ent,endereco:$('oEnd').value.trim(),obs:$('oObs').value.trim(),itens:cart.map(x=>({...x}))};
+  const {data,error}=await sb.rpc('criar_pedido_site',{dados});
+  btn.disabled=false;btn.textContent='Enviar pedido';
+  if(error){err.textContent=(error.code==='P0001'&&error.message?error.message:'Não conseguimos enviar o pedido. Tente de novo em instantes ou chame no Instagram @importadoambar.');return}
+  $('ofBody').hidden=true;$('ofDone').hidden=false;
+  $('doneNum').textContent='Pedido nº '+data;
+  $('doneMsg').textContent=`Obrigada, ${nome.split(' ')[0]}! A Julia vai chamar você no ${val('ct')==='instagram'?'Instagram':'WhatsApp'} para confirmar o pedido e combinar o pagamento${ent==='entrega'?' e a entrega':''}.`;
+  $('ofDone').focus();
+  cart.length=0;
+});
+$('again').onclick=()=>{drawCart();$('ofDone').hidden=true;$('ofBody').hidden=false;$('oObs').value='';fra.focus()};
+showPrices();drawCart();
 }
 </script>
 </body>
