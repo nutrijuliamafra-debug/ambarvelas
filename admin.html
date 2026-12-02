@@ -163,6 +163,7 @@ const ymd=ts=>{if(!ts)return '';const d=new Date(ts);d.setMinutes(d.getMinutes()
 const dbr=s=>s?s.slice(0,10).split('-').reverse().join('/'):'';
 const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/\./g,'').replace(',','.'));return isNaN(n)?null:n};
 const numIn=v=>{if(v===''||v==null)return null;const s=String(v).trim().replace(/^R\$\s*/,'');const n=(s.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(s))?num(s):parseFloat(s);return isNaN(n)?null:n};
+const brl4=v=>{v=+v||0;return Math.abs(v)<1&&v!==0?'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4}):brl(v)};
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)}
 
 const FRAG=['Âmbar Signature','Merry Cookie','Toast de Minuit','Bulles Brut','Vanille Mystique','Flan Vanille','Framboise Vanillée','Noix Caramélisée','Amande Velours','Sucre Glacé','Pivoine & Abricot','Reine de la Nuit','Porcelaine Anglaise',"L'Heure Dorée",'Mimosa & Cardamome','Jardin de Violettes','Pétales & Daim','Thé de Cinq Heures','Thé Blanc & Sauge','Bergamote Épicée','Pamplemousse Rosé','Beach Waves','Santal Crème','Vétiver Doré',"Désert d'Hiver",'Séduction Noire','Amour Fou'];
@@ -229,8 +230,18 @@ async function loadAll(){
     q(sb.from('clientes').select('*').order('nome')),
     q(sb.from('precos').select('*').order('preco',{ascending:false}))
   ]);
+  const soft=async pr=>{const {data,error}=await pr;if(error){console.warn(error);return null}return data};
+  const [produtos,comps,cfg]=await Promise.all([
+    soft(sb.from('produtos').select('*').order('id')),
+    soft(sb.from('produto_componentes').select('*').order('id')),
+    soft(sb.from('config').select('*'))
+  ]);
   D={pedidos,itensPed,pags,estoque,movs,forn,desp,cli,precos};
   D.preco=Object.fromEntries(precos.map(p=>[p.recipiente,+p.preco]));
+  D.v2=!!produtos;
+  D.produtos=produtos||[];D.comps=comps||[];
+  D.cfg={essencia_pct:0.15,margem:2.5,...Object.fromEntries((cfg||[]).map(c=>[c.chave,+c.valor]))};
+  calcReservas();
   drawTabs();render();
 }
 async function start(){
@@ -244,14 +255,14 @@ async function start(){
 $('#refresh').onclick=()=>loadAll().then(()=>toast('Atualizado'));
 
 /* ---------------- abas ---------------- */
-const TABS=[['inicio','Início'],['pedidos','Pedidos'],['estoque','Estoque'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
+const TABS=[['inicio','Início'],['pedidos','Pedidos'],['producao','Produção'],['estoque','Estoque'],['custos','Custos e preços'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
 let tab=(location.hash||'#inicio').slice(1);if(!TABS.some(t=>t[0]===tab))tab='inicio';
 function drawTabs(){
   const novos=D.pedidos.filter(p=>p.status==='novo').length;
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" data-k="${k}" aria-selected="${k===tab}">${l}${k==='pedidos'&&novos?`<span class="badge">${novos}</span>`:''}</button>`).join('');
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.k;history.replaceState(null,'','#'+tab);drawTabs();render();window.scrollTo(0,0)});
-function render(){({inicio:vInicio,pedidos:vPedidos,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
+function render(){({inicio:vInicio,pedidos:vPedidos,producao:vProducao,custos:vCustos,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
 
 /* ---------------- modal ---------------- */
 function modal(title,html,actions=[],opts={}){
@@ -288,7 +299,8 @@ function vInicio(){
   const abertos=D.pedidos.filter(p=>!['entregue','cancelado'].includes(p.status));
   const aReceber=D.pedidos.filter(p=>p.status!=='cancelado').reduce((s,p)=>s+Math.max(0,+p.falta),0);
   const f=finMes(mesAtual());
-  const baixo=D.estoque.filter(i=>i.ativo&&+i.quantidade<=+i.estoque_minimo);
+  const baixo=D.estoque.filter(i=>i.ativo&&disp(i)<=+i.estoque_minimo);
+  const faltam=faltaParaPedidos();
   const velas=abertos.reduce((s,p)=>s+ +p.qtd_velas,0);
   // velas a produzir por fragrância/vidro
   const prod={};D.itensPed.forEach(it=>{const p=D.pedidos.find(x=>x.id===it.pedido_id);if(!p||!['novo','confirmado','em produção'].includes(p.status))return;const k=`${it.fragrancia}|${vidroNome(it.recipiente)}|${it.pavio}`;prod[k]=(prod[k]||0)+it.quantidade});
@@ -307,7 +319,8 @@ function vInicio(){
     <div class="panel"><h3>Pedidos em aberto</h3><div class="list" id="hAb">${abertos.length?'':'<div class="empty">Nenhum pedido em aberto.</div>'}</div></div>
     <div style="display:grid;gap:18px;align-content:start">
       <div class="panel"><h3>Para produzir</h3>${prodL.length?`<table><tr><th>Vela</th><th class="n">Qtd</th></tr>${prodL.map(([k,n])=>{const [fr,vi,pa]=k.split('|');return `<tr><td><b>${esc(fr)}</b><div class="muted" style="font-size:13px">${esc(vi)} · pavio de ${esc(pa)}</div></td><td class="n">${n}</td></tr>`}).join('')}</table>`:'<div class="empty">Nada para produzir agora.</div>'}</div>
-      <div class="panel"><h3>Estoque baixo</h3>${baixo.length?`<table>${baixo.map(i=>`<tr><td>${esc(i.nome)}</td><td class="n">${nfmt(i.quantidade)} ${esc(i.unidade)}</td></tr>`).join('')}</table>`:'<div class="empty">Tudo certo no estoque.</div>'}</div>
+      ${faltam.length?`<div class="panel" style="border-color:var(--bad)"><h3>Falta material para os pedidos</h3><table>${faltam.map(f=>`<tr><td>${esc(f.item.nome)}</td><td class="n" style="color:var(--bad)">faltam ${nfmt(f.falta)} ${esc(f.item.unidade)}</td></tr>`).join('')}</table><p class="muted" style="font-size:13px;margin:8px 0 0">Veja a lista de compras na aba Produção.</p></div>`:''}
+      <div class="panel"><h3>Estoque baixo</h3>${baixo.length?`<table>${baixo.map(i=>`<tr><td>${esc(i.nome)}</td><td class="n">${nfmt(disp(i))} ${esc(i.unidade)} disponível</td></tr>`).join('')}</table>`:'<div class="empty">Tudo certo no estoque.</div>'}</div>
     </div>
   </div>`;
   $('#hAb').append(...abertos.sort((a,b)=>(a.data_entrega||'9999').localeCompare(b.data_entrega||'9999')||a.id-b.id).map(pedidoCard));
@@ -405,6 +418,7 @@ function pedidoForm(p){
     else{const r=await q(sb.from('pedidos').insert({...row,origem:'manual'}).select().single());id=r.id}
     await q(sb.from('pedido_itens').insert(itens.map(i=>({pedido_id:id,fragrancia:i.fragrancia,recipiente:i.recipiente,pavio:i.pavio,quantidade:i.quantidade,preco_unit:i.preco_unit}))));
     if(!edit){const v=numIn(g('pgv'));if(v>0)await q(sb.from('pagamentos').insert({pedido_id:id,valor:v,forma:g('pgf')}))}
+    if(D.v2){if(edit)await q(sb.rpc('sincronizar_pedido',{p_id:id}));else if(['pronto','entregue'].includes(row.status))await q(sb.rpc('sincronizar_pedido',{p_id:id}))}
     toast(edit?'Pedido salvo':`Pedido #${id} criado`);await loadAll();
   }}]);
   itensEditor(ov,itens);
@@ -424,7 +438,8 @@ function pedidoDetalhe(id){
   <div class="row"><label class="f">Status<select id="dSt">${opts(STATUS,p.status)}</select></label>
   <label class="f">Para o dia<input type="date" id="dDt" value="${esc(p.data_entrega||'')}"></label></div>
   <div class="sec"><h4>Velas</h4><div class="lines">${its.map(i=>`<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(i.fragrancia)}</b><div class="muted" style="font-size:13px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}</div></div><span class="num">${brl(i.preco_unit*i.quantidade)}</span></div>`).join('')}</div>
-  <div class="sum"><span class="muted">Velas ${brl(p.subtotal)}${+p.desconto?` − desconto ${brl(p.desconto)}`:''}${+p.frete?` + frete ${brl(p.frete)}`:''}</span><b>Total ${brl(p.total)}</b></div></div>
+  <div class="sum"><span class="muted">Velas ${brl(p.subtotal)}${+p.desconto?` − desconto ${brl(p.desconto)}`:''}${+p.frete?` + frete ${brl(p.frete)}`:''}</span><b>Total ${brl(p.total)}</b></div>
+  ${D.v2?(()=>{const c=custoPedido(id);const st=estoquePedidoTxt(p);return `<div class="sum"><span class="muted">Custo das velas ${brl(c)} · lucro estimado <b style="font-size:15px;color:${p.total-c>=0?'var(--ok)':'var(--bad)'}">${brl(p.total-c)}</b></span></div><p class="muted" style="margin:0;font-size:13px">${st}</p>`})():''}</div>
   <div class="sec"><h4>Pagamentos <span class="pill p-${pgSt(p)||'pendente'}">${pgSt(p)||'—'}</span></h4>
   <div class="lines">${pg.length?pg.map(x=>`<div class="line"><div>${dbr(x.data)} · ${esc(x.forma)}${+x.taxa?` <span class="muted">(taxa ${brl(x.taxa)})</span>`:''}${x.obs?` <span class="muted">· ${esc(x.obs)}</span>`:''}</div><span class="num">${brl(x.valor)}</span><button class="x2" data-pg="${x.id}" aria-label="Apagar pagamento">×</button></div>`).join(''):'<div class="muted">Nenhum pagamento ainda.</div>'}</div>
   <div class="sum"><span class="muted">Recebido ${brl(p.pago)}</span><b>${+p.falta>0.005?'Falta '+brl(p.falta):'Quitado'}</b></div>
@@ -448,18 +463,199 @@ function pedidoDetalhe(id){
   ov.querySelectorAll('[data-pg]').forEach(b=>b.onclick=async()=>{await q(sb.from('pagamentos').delete().eq('id',+b.dataset.pg));toast('Pagamento apagado');ov.remove();await loadAll();pedidoDetalhe(id)});
 }
 
+/* ================= CUSTOS, FICHAS E RESERVAS ================= */
+const ABERTOS=['novo','confirmado','em produção'];
+const prodDe=(rec,pav)=>D.produtos.find(p=>p.recipiente===rec&&p.pavio===pav);
+const pctDe=pr=>pr.essencia_pct!=null?+pr.essencia_pct:D.cfg.essencia_pct;
+function fichaDe(pid){
+  const pr=D.produtos.find(p=>p.id===pid);if(!pr)return [];
+  const pct=pctDe(pr),cera=+pr.peso_total/(1+pct);
+  return D.comps.filter(c=>c.produto_id===pid).map(c=>{
+    const item=D.estoque.find(i=>i.id===c.item_id);
+    const qtd=c.tipo==='cera'?cera:c.tipo==='essencia'?cera*pct:+c.quantidade;
+    return {...c,item,qtd,custo:qtd*(item&&item.custo_unit!=null?+item.custo_unit:0),semCusto:!item||item.custo_unit==null};
+  });
+}
+const custoProduto=pid=>fichaDe(pid).reduce((s,c)=>s+c.custo,0);
+function custoPedido(id){
+  return D.itensPed.filter(i=>i.pedido_id===id).reduce((s,i)=>{const pr=prodDe(i.recipiente,i.pavio);return s+(pr?custoProduto(pr.id)*i.quantidade:0)},0);
+}
+// soma de material para uma lista de {produto_id, qtd}
+function materiais(linhas){
+  const m={};
+  linhas.forEach(l=>fichaDe(l.produto_id).forEach(c=>{m[c.item_id]=(m[c.item_id]||0)+c.qtd*l.qtd}));
+  return m;
+}
+function linhasPedidosAbertos(){
+  const ab=new Set(D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado).map(p=>p.id));
+  const L=[];D.itensPed.forEach(i=>{if(!ab.has(i.pedido_id))return;const pr=prodDe(i.recipiente,i.pavio);if(pr)L.push({produto_id:pr.id,qtd:i.quantidade})});
+  return L;
+}
+function calcReservas(){D.reserva=D.v2?materiais(linhasPedidosAbertos()):{}}
+const reservado=id=>D.reserva[id]||0;
+const disp=i=>+i.quantidade-reservado(i.id);
+function faltaParaPedidos(){
+  if(!D.v2)return [];
+  return D.estoque.filter(i=>reservado(i.id)>0&&disp(i)<0).map(i=>({item:i,falta:-disp(i)}));
+}
+function estoquePedidoTxt(p){
+  if(p.baixado)return 'Estoque: os materiais deste pedido já saíram do estoque.';
+  if(!ABERTOS.includes(p.status))return '';
+  const sem=D.itensPed.filter(i=>i.pedido_id===p.id&&!prodDe(i.recipiente,i.pavio));
+  const falta=faltaParaPedidos();
+  const usa=new Set(Object.keys(materiais(D.itensPed.filter(i=>i.pedido_id===p.id).map(i=>({produto_id:(prodDe(i.recipiente,i.pavio)||{}).id,qtd:i.quantidade})).filter(l=>l.produto_id))).map(Number));
+  const f=falta.filter(x=>usa.has(x.item.id));
+  let t='Estoque: os materiais estão reservados para este pedido e saem do estoque quando ele ficar pronto.';
+  if(f.length)t+=' ⚠️ Falta: '+f.map(x=>`${x.item.nome} (${nfmt(x.falta)} ${x.item.unidade})`).join(', ')+'.';
+  if(sem.length)t+=' ⚠️ Sem ficha cadastrada para: '+sem.map(i=>`${vidroNome(i.recipiente)} com pavio de ${i.pavio}`).join(', ')+'.';
+  return esc(t);
+}
+const precisaAtualizar=()=>`<div class="panel"><h3>Falta rodar a atualização do banco</h3><p>Para ver custos, fichas e produção, rode o arquivo <b>atualizacao-custos.sql</b> no Supabase (SQL Editor → Run), como fez com o primeiro.</p></div>`;
+
+/* ================= CUSTOS E PREÇOS ================= */
+function vCustos(){
+  if(!D.v2){$('#main').innerHTML=precisaAtualizar();return}
+  const M=D.cfg.margem;
+  const usados=[...new Set(D.comps.map(c=>c.item_id))].map(id=>D.estoque.find(i=>i.id===id)).filter(Boolean).sort((a,b)=>a.nome.localeCompare(b.nome));
+  $('#main').innerHTML=`<div class="ph"><h2>Custos e preços</h2><div class="acts"><button class="btn ghost" id="cPar">Essência ${nfmt(D.cfg.essencia_pct*100)}% · margem ${nfmt(M)}×</button><button class="btn" id="cNovo">+ Novo produto</button></div></div>
+  <div class="tw" style="margin-bottom:8px"><table><thead><tr><th>Vela</th><th class="n hide-sm">Cera</th><th class="n hide-sm">Essência</th><th class="n">Custo</th><th class="n">Preço no site</th><th class="n">Lucro</th><th class="n hide-sm">Margem</th><th class="n">Sugerido ${nfmt(M)}×</th><th></th></tr></thead><tbody>
+  ${D.produtos.map(pr=>{const f=fichaDe(pr.id),c=f.reduce((s,x)=>s+x.custo,0),pv=D.preco[pr.recipiente],pct=pctDe(pr),cera=pr.peso_total/(1+pct),sem=f.some(x=>x.semCusto);
+    return `<tr${pr.ativo?'':' style="opacity:.5"'}><td><b>${esc(pr.nome)}</b><div class="muted" style="font-size:13px">${nfmt(pr.peso_total)} g no total${sem?' · <span style="color:var(--bad)">item sem custo</span>':''}</div></td>
+    <td class="n hide-sm">${nfmt(Math.round(cera))} g</td><td class="n hide-sm">${nfmt(Math.round(cera*pct))} g</td><td class="n"><b>${brl(c)}</b></td>
+    <td class="n">${pv!=null?brl(pv):'<span class="muted">fora do site</span>'}</td><td class="n" style="color:${pv!=null&&pv-c<0?'var(--bad)':'var(--ok)'}">${pv!=null?brl(pv-c):'—'}</td><td class="n hide-sm">${pv!=null&&c>0?nfmt(pv/c)+'×':'—'}</td><td class="n">${brl(c*M)}</td>
+    <td><div class="acts-cell"><button class="btn sm ghost" data-ver="${pr.id}">Ver custo</button><button class="btn sm ghost" data-fic="${pr.id}">Ficha</button></div></td></tr>`}).join('')||'<tr><td colspan="9" class="muted">Nenhum produto.</td></tr>'}
+  </tbody></table></div>
+  <p class="muted" style="font-size:13px;margin:0 0 22px">Custo = cera + essência + vidro + pavio + adesivo + embalagem, com o último preço que você pagou em cada item. Quando você lança uma <b>entrada com valor pago</b> no Estoque (ou muda o preço de um item aqui embaixo), o custo das velas se atualiza sozinho. Mão de obra e taxa da maquininha não entram. O preço do site é por vidro: os dois pavios usam o mesmo preço.</p>
+  <div class="cols">
+    <div class="panel"><h3>Preço dos materiais</h3><table><tr><th>Item</th><th class="n">Pacote</th><th class="n">Preço un.</th><th></th></tr>
+    ${usados.map(i=>`<tr><td>${esc(i.nome)}<div class="muted" style="font-size:13px">${i.fornecedor_nome?esc(i.fornecedor_nome):'sem fornecedor'}</div></td><td class="n">${i.preco_pacote!=null?`${brl(i.preco_pacote)} / ${nfmt(i.qtd_pacote)} ${esc(i.unidade)}`:'—'}</td><td class="n">${i.custo_unit!=null?brl4(i.custo_unit)+'/'+esc(i.unidade):'<span style="color:var(--bad)">sem custo</span>'}</td><td><button class="btn sm ghost" data-it="${i.id}">Editar</button></td></tr>`).join('')}</table></div>
+    <div class="panel"><h3>Preço de venda no site</h3><p class="muted" style="margin-top:0">É o valor que o cliente vê e paga no site.</p>
+    <div style="display:grid;gap:12px">${D.precos.map(p=>{const prs=D.produtos.filter(x=>x.recipiente===p.recipiente&&x.ativo);const maior=prs.length?Math.max(...prs.map(x=>custoProduto(x.id))):0;
+      return `<div class="row" style="align-items:end"><label class="f">${esc(vidroNome(p.recipiente))}<input data-rec="${esc(p.recipiente)}" inputmode="decimal" value="${String(+p.preco).replace('.',',')}"></label>${maior?`<button class="btn sm ghost" data-sug="${esc(p.recipiente)}" data-v="${(Math.ceil(maior*M*2)/2).toFixed(2)}">Usar sugerido ${brl(Math.ceil(maior*M*2)/2)}</button>`:''}</div>`}).join('')}</div>
+    <p class="muted" style="font-size:13px">O sugerido usa o pavio mais caro (madeira) × margem, arredondado para cima de 50 em 50 centavos.</p>
+    <button class="btn dark" id="cPre">Salvar preços</button></div>
+  </div>`;
+  $('#cPar').onclick=paramForm;
+  $('#cNovo').onclick=()=>fichaForm();
+  $('#main').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>custoDetalhe(+b.dataset.ver));
+  $('#main').querySelectorAll('[data-fic]').forEach(b=>b.onclick=()=>fichaForm(D.produtos.find(p=>p.id===+b.dataset.fic)));
+  $('#main').querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>itemForm(D.estoque.find(i=>i.id===+b.dataset.it)));
+  $('#main').querySelectorAll('[data-sug]').forEach(b=>b.onclick=()=>{$(`[data-rec="${b.dataset.sug}"]`).value=b.dataset.v.replace('.',',');toast('Agora clique em Salvar preços')});
+  $('#cPre').onclick=async()=>{for(const i of document.querySelectorAll('[data-rec]')){const v=numIn(i.value);if(v>=0)await q(sb.from('precos').update({preco:v}).eq('recipiente',i.dataset.rec))}toast('Preços salvos. O site já usa os novos.');await loadAll()};
+}
+function custoDetalhe(pid){
+  const pr=D.produtos.find(p=>p.id===pid),f=fichaDe(pid),c=f.reduce((s,x)=>s+x.custo,0),pv=D.preco[pr.recipiente];
+  modal(pr.nome,`<table><tr><th>Material</th><th class="n">Quantidade</th><th class="n">Preço un.</th><th class="n">Custo</th></tr>
+  ${f.map(x=>`<tr><td>${esc(x.item?x.item.nome:'item apagado')}</td><td class="n">${nfmt(x.qtd)} ${esc(x.item?x.item.unidade:'')}</td><td class="n">${x.semCusto?'<span style="color:var(--bad)">sem custo</span>':brl4(x.item.custo_unit)}</td><td class="n">${brl(x.custo)}</td></tr>`).join('')}
+  <tr><td colspan="3"><b>Custo total</b></td><td class="n"><b>${brl(c)}</b></td></tr>
+  ${pv!=null?`<tr><td colspan="3">Preço no site</td><td class="n">${brl(pv)}</td></tr><tr><td colspan="3"><b>Lucro por vela</b></td><td class="n"><b style="color:${pv-c>=0?'var(--ok)':'var(--bad)'}">${brl(pv-c)}</b></td></tr>`:''}
+  </table>
+  <div class="sec"><h4>Simular preço</h4><div class="row"><label class="f">Se eu cobrar (R$)<input id="sim" inputmode="decimal" value="${pv!=null?String(pv).replace('.',','):''}"></label><label class="f">Taxa da maquininha (%)<input id="simT" inputmode="decimal" value="0"></label></div><p id="simR" style="margin:0"></p></div>`,
+  [{t:'Editar ficha',c:'ghost',fn:()=>{fichaForm(pr)}},{t:'Fechar',c:'dark',fn:()=>{}}],
+  {onOpen:ov=>{const u=()=>{const v=numIn(ov.querySelector('#sim').value)||0,t=(numIn(ov.querySelector('#simT').value)||0)/100,l=v-v*t-c;ov.querySelector('#simR').innerHTML=`Lucro de <b style="color:${l>=0?'var(--ok)':'var(--bad)'}">${brl(l)}</b> por vela${c>0?` · ${nfmt(v/c)}× o custo`:''}`};ov.querySelector('#sim').oninput=u;ov.querySelector('#simT').oninput=u;u()}});
+}
+function paramForm(){
+  modal('Essência e margem',`<label class="f">Essência (% sobre o peso da cera)<input name="pct" inputmode="decimal" value="${nfmt(D.cfg.essencia_pct*100)}"></label>
+  <label class="f">Margem para o preço sugerido (× o custo)<input name="mg" inputmode="decimal" value="${String(D.cfg.margem).replace('.',',')}"></label>
+  <p class="muted" style="margin:0;font-size:13px">A essência vale para todas as velas, a não ser que a ficha de uma vela tenha um % próprio. Ex.: 15% com 160 g no total = 139 g de cera + 21 g de essência.</p>`,
+  [{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Salvar',c:'dark',fn:async ov=>{const pct=numIn(ov.querySelector('[name=pct]').value),mg=numIn(ov.querySelector('[name=mg]').value);
+    if(!(pct>=0&&pct<100)||!(mg>0)){toast('Confira os valores');return false}
+    await q(sb.from('config').upsert([{chave:'essencia_pct',valor:pct/100},{chave:'margem',valor:mg}]));toast('Salvo');await loadAll()}}]);
+}
+function fichaForm(pr){
+  const edit=!!pr;pr=pr||{nome:'',recipiente:'whisky',pavio:'algodão',peso_total:160,essencia_pct:null,ativo:true};
+  const comps=edit?D.comps.filter(c=>c.produto_id===pr.id).map(c=>({item_id:c.item_id,tipo:c.tipo,quantidade:+c.quantidade})):[];
+  const ativos=D.estoque.filter(i=>i.ativo);
+  const recs=[...new Set([...D.precos.map(p=>p.recipiente),pr.recipiente])];
+  const ov=modal(edit?'Ficha: '+pr.nome:'Novo produto',`
+  <label class="f">Nome<input name="nome" value="${esc(pr.nome)}" placeholder="Ex.: Copo whisky · pavio de algodão"></label>
+  <div class="row"><label class="f">Vidro <small>liga com os pedidos do site</small><select name="rec">${recs.map(r=>`<option value="${esc(r)}"${r===pr.recipiente?' selected':''}>${esc(vidroNome(r))}</option>`).join('')}<option value="__outro">Outro…</option></select></label>
+  <label class="f">Pavio<select name="pav">${opts(['algodão','madeira'],pr.pavio)}</select></label></div>
+  <div class="row"><label class="f">Peso total da vela (g) <small>cera + essência</small><input name="peso" inputmode="decimal" value="${String(+pr.peso_total).replace('.',',')}"></label>
+  <label class="f">Essência % própria <small>vazio = usar a geral (${nfmt(D.cfg.essencia_pct*100)}%)</small><input name="pct" inputmode="decimal" value="${pr.essencia_pct!=null?nfmt(pr.essencia_pct*100):''}"></label>
+  <label class="f">Situação<select name="at"><option value="1"${pr.ativo?' selected':''}>Ativo</option><option value="0"${pr.ativo?'':' selected'}>Inativo</option></select></label></div>
+  <div class="sec"><h4>Materiais de uma vela</h4><div class="lines" id="fl"></div>
+  <div class="row"><label class="f">Material<select name="ni">${ativos.map(i=>`<option value="${i.id}">${esc(i.nome)} (${esc(i.unidade)})</option>`).join('')}</select></label>
+  <label class="f">Como conta<select name="nt"><option value="fixo">Quantidade fixa</option><option value="cera">É a cera (calcula pelo peso)</option><option value="essencia">É a essência (calcula pelo %)</option></select></label>
+  <label class="f">Quantidade<input name="nq" inputmode="decimal" value="1"></label></div>
+  <button type="button" class="btn ghost sm" id="fAdd" style="justify-self:start">+ Adicionar material</button></div>`,
+  [...(edit?[{t:'Apagar',c:'danger sm',sp:true,fn:()=>{confirmDel(`Apagar o produto ${pr.nome}? Os pedidos continuam, mas deixam de reservar estoque.`,async()=>{await q(sb.from('produtos').delete().eq('id',pr.id));toast('Produto apagado');await loadAll()})}}]:[]),
+   {t:'Cancelar',c:'ghost',fn:()=>{}},
+   {t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+     let rec=g('rec');if(rec==='__outro'){rec=(prompt('Nome curto do vidro (ex.: latinha)')||'').trim().toLowerCase();if(!rec)return false}
+     const peso=numIn(g('peso'));if(!g('nome')||!(peso>0)){toast('Preencha nome e peso');return false}
+     if(!comps.length){toast('Adicione os materiais');return false}
+     const pct=g('pct')===''?null:numIn(g('pct'))/100;
+     const row={nome:g('nome'),recipiente:rec,pavio:g('pav'),peso_total:peso,essencia_pct:pct,ativo:g('at')==='1'};
+     const dup=D.produtos.find(p=>p.recipiente===rec&&p.pavio===row.pavio&&p.id!==pr.id);if(dup){toast('Já existe um produto com esse vidro e esse pavio');return false}
+     let id=pr.id;
+     if(edit){await q(sb.from('produtos').update(row).eq('id',id));await q(sb.from('produto_componentes').delete().eq('produto_id',id))}
+     else{const r=await q(sb.from('produtos').insert(row).select().single());id=r.id}
+     await q(sb.from('produto_componentes').insert(comps.map(c=>({produto_id:id,item_id:c.item_id,tipo:c.tipo,quantidade:c.quantidade}))));
+     toast('Ficha salva');await loadAll()}}]);
+  const draw=()=>{ov.querySelector('#fl').innerHTML=comps.length?comps.map((c,i)=>{const it=D.estoque.find(x=>x.id===c.item_id);return `<div class="line"><div><b>${esc(it?it.nome:'?')}</b><div class="muted" style="font-size:13px">${c.tipo==='cera'?'cera: calculada pelo peso':c.tipo==='essencia'?'essência: calculada pelo %':nfmt(c.quantidade)+' '+esc(it?it.unidade:'')+' por vela'}</div></div><span></span><button type="button" class="x2" data-i="${i}" aria-label="Tirar">×</button></div>`}).join(''):'<div class="muted">Nenhum material.</div>'};
+  ov.querySelector('#fl').onclick=e=>{const b=e.target.closest('.x2');if(b){comps.splice(+b.dataset.i,1);draw()}};
+  ov.querySelector('#fAdd').onclick=()=>{const id=+ov.querySelector('[name=ni]').value,t=ov.querySelector('[name=nt]').value,qt=numIn(ov.querySelector('[name=nq]').value)||1;
+    if(comps.some(c=>c.item_id===id)){toast('Esse material já está na ficha');return}comps.push({item_id:id,tipo:t,quantidade:t==='fixo'?qt:0});draw()};
+  draw();
+}
+
+/* ================= PRODUÇÃO ================= */
+let simProd=null,simQtd=10;
+function vProducao(){
+  if(!D.v2){$('#main').innerHTML=precisaAtualizar();return}
+  const ativos=D.produtos.filter(p=>p.ativo);
+  if(simProd==null&&ativos.length)simProd=ativos[0].id;
+  // 1. pedidos em aberto
+  const linhas=linhasPedidosAbertos();
+  const porProd={};linhas.forEach(l=>porProd[l.produto_id]=(porProd[l.produto_id]||0)+l.qtd);
+  const porFrag={};D.itensPed.forEach(i=>{const p=D.pedidos.find(x=>x.id===i.pedido_id);if(!p||!ABERTOS.includes(p.status)||p.baixado)return;const k=`${i.fragrancia}|${vidroNome(i.recipiente)}`;porFrag[k]=(porFrag[k]||0)+i.quantidade});
+  const compra=D.estoque.filter(i=>reservado(i.id)>0).map(i=>{const falta=Math.max(0,-disp(i));const pac=i.qtd_pacote>0?Math.ceil(falta/i.qtd_pacote):null;return {i,precisa:reservado(i.id),falta,pac,valor:pac!=null&&i.preco_pacote!=null?pac*i.preco_pacote:(i.custo_unit!=null?falta*i.custo_unit:null)}});
+  const totCompra=compra.reduce((s,c)=>s+(c.falta>0&&c.valor?c.valor:0),0);
+  // 2. quantas dá para fazer
+  const capac=ativos.map(pr=>{const f=fichaDe(pr.id).filter(c=>c.qtd>0);if(!f.length)return {pr,n:0,lim:null};let n=Infinity,lim=null;f.forEach(c=>{const d=c.item?disp(c.item):0;const k=Math.floor(Math.max(0,d)/c.qtd+1e-9);if(k<n){n=k;lim=c.item}});return {pr,n,lim}});
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>
+  <div class="cols">
+    <div class="panel"><h3>Para os pedidos em aberto</h3>
+      ${linhas.length?`<table><tr><th>Fragrância</th><th class="n">Velas</th></tr>${Object.entries(porFrag).sort((a,b)=>b[1]-a[1]).map(([k,n])=>{const [f,v]=k.split('|');return `<tr><td><b>${esc(f)}</b><div class="muted" style="font-size:13px">${esc(v)}</div></td><td class="n">${n}</td></tr>`}).join('')}</table>
+      <h3 style="margin-top:18px">Material necessário</h3><table><tr><th>Material</th><th class="n">Precisa</th><th class="n">Tem</th><th class="n">Comprar</th></tr>
+      ${compra.map(c=>`<tr${c.falta>0?' class="low"':''}><td>${esc(c.i.nome)}</td><td class="n">${nfmt(c.precisa)} ${esc(c.i.unidade)}</td><td class="n">${nfmt(c.i.quantidade)}</td><td class="n">${c.falta>0?`<b>${nfmt(c.falta)} ${esc(c.i.unidade)}</b>${c.pac!=null?`<div class="muted" style="font-size:13px">${c.pac} pacote${c.pac>1?'s':''}${c.valor!=null?' · '+brl(c.valor):''}</div>`:''}`:'✓'}</td></tr>`).join('')}
+      ${totCompra>0?`<tr><td colspan="3"><b>Compra estimada</b></td><td class="n"><b>${brl(totCompra)}</b></td></tr>`:''}</table>`:'<div class="empty">Nenhum pedido em aberto.</div>'}
+    </div>
+    <div style="display:grid;gap:18px;align-content:start">
+      <div class="panel"><h3>Calcular uma produção</h3>
+        <div class="row"><label class="f">Vela<select id="sP">${ativos.map(p=>`<option value="${p.id}"${p.id===simProd?' selected':''}>${esc(p.nome)}</option>`).join('')}</select></label><label class="f">Quantas<input id="sQ" type="number" min="1" value="${simQtd}"></label></div>
+        <div id="sR" style="margin-top:12px"></div>
+      </div>
+      <div class="panel"><h3>Quantas velas dá para fazer agora</h3><p class="muted" style="margin-top:0;font-size:13px">Com o estoque disponível, sem contar o que já está reservado para pedidos.</p>
+        <table>${capac.map(c=>`<tr><td>${esc(c.pr.nome)}${c.lim&&c.n<1000?`<div class="muted" style="font-size:13px">limitado por: ${esc(c.lim.nome)}</div>`:''}</td><td class="n"><b>${c.n===Infinity?'—':c.n}</b></td></tr>`).join('')}</table>
+      </div>
+    </div>
+  </div>`;
+  const sim=()=>{simProd=+$('#sP').value;simQtd=Math.max(1,parseInt($('#sQ').value)||1);
+    const f=fichaDe(simProd);const custo=f.reduce((s,c)=>s+c.custo,0)*simQtd;let ok=true;
+    $('#sR').innerHTML=`<table><tr><th>Material</th><th class="n">Precisa</th><th class="n">Disponível</th></tr>${f.map(c=>{const need=c.qtd*simQtd,d=c.item?disp(c.item):0;if(need>d+1e-9)ok=false;return `<tr${need>d+1e-9?' class="low"':''}><td>${esc(c.item?c.item.nome:'?')}</td><td class="n">${nfmt(Math.round(need*100)/100)} ${esc(c.item?c.item.unidade:'')}</td><td class="n">${nfmt(d)}</td></tr>`}).join('')}
+    <tr><td><b>Custo da produção</b></td><td class="n" colspan="2"><b>${brl(custo)}</b> (${brl(custo/simQtd)} por vela)</td></tr></table>
+    ${ok?'':'<p style="color:var(--bad);margin:8px 0 0">Não tem material suficiente para essa quantidade.</p>'}
+    <button class="btn ghost sm" id="sReg" style="margin-top:12px">Registrar esta produção (dar baixa)</button>
+    <p class="muted" style="font-size:13px;margin:6px 0 0">Use só para velas feitas para pronta-entrega. Velas de pedidos saem do estoque sozinhas quando o pedido fica pronto.</p>`;
+    $('#sReg').onclick=()=>{const pr=D.produtos.find(p=>p.id===simProd);modal('Registrar produção',`<p style="margin:0">Dar baixa nos materiais de <b>${simQtd} × ${esc(pr.nome)}</b>?</p><label class="f">Observação<input id="rObs" placeholder="Ex.: lote Natal, Merry Cookie"></label>`,[{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Dar baixa',c:'dark',fn:async ov=>{await q(sb.rpc('registrar_producao',{p_produto:simProd,p_qtd:simQtd,p_obs:ov.querySelector('#rObs').value.trim()||('Produção: '+simQtd+' × '+pr.nome)}));toast('Produção registrada');await loadAll()}}])};
+  };
+  if(ativos.length){$('#sP').onchange=sim;$('#sQ').oninput=sim;sim()}else $('#sR').innerHTML='<div class="empty">Cadastre um produto em Custos e preços.</div>';
+}
+
 /* ================= ESTOQUE ================= */
 let eCat='todos';
 function vEstoque(){
   const cats=['todos',...CATS_ITEM];
   $('#main').innerHTML=`<div class="ph"><h2>Estoque</h2><div class="acts"><button class="btn ghost" id="eMov">Registrar entrada ou saída</button><button class="btn" id="eNovo">+ Novo item</button></div></div>
   <div class="chips" id="eChips">${cats.map(c=>`<button class="chip" data-k="${c}" aria-pressed="${c===eCat}">${c==='todos'?'Todos':c[0].toUpperCase()+c.slice(1)}</button>`).join('')}<button class="chip" data-k="baixo" aria-pressed="${eCat==='baixo'}">Estoque baixo</button></div>
-  <div class="tw"><table><thead><tr><th>Item</th><th class="n">Em estoque</th><th class="n hide-sm">Mínimo</th><th class="n hide-sm">Custo un.</th><th class="n hide-sm">Valor parado</th><th></th></tr></thead><tbody id="eBody"></tbody></table></div>
-  <p class="muted" style="margin-top:10px;font-size:13px">A quantidade é a soma das entradas menos as saídas. As linhas em vermelho estão no mínimo ou abaixo dele.</p>`;
-  const L=D.estoque.filter(i=>i.ativo||eCat==='todos').filter(i=>eCat==='todos'||(eCat==='baixo'?+i.quantidade<=+i.estoque_minimo:i.categoria===eCat));
-  $('#eBody').innerHTML=L.length?L.map(i=>`<tr class="${+i.quantidade<=+i.estoque_minimo&&i.ativo?'low':''}"><td><b>${esc(i.nome)}</b>${i.ativo?'':' <span class="pill p-cancelado">inativo</span>'}<div class="muted" style="font-size:13px">${esc(i.categoria)}${i.fornecedor_nome?' · '+esc(i.fornecedor_nome):''}</div></td>
-    <td class="n"><b>${nfmt(i.quantidade)}</b> ${esc(i.unidade)}</td><td class="n hide-sm">${nfmt(i.estoque_minimo)}</td><td class="n hide-sm">${i.custo_unit!=null?brl(i.custo_unit):'—'}</td><td class="n hide-sm">${i.custo_unit!=null?brl(Math.max(0,i.quantidade)*i.custo_unit):'—'}</td>
-    <td><div class="acts-cell"><button class="btn sm dark" data-in="${i.id}">+ Entrada</button><button class="btn sm ghost" data-out="${i.id}">− Saída</button><button class="btn sm ghost" data-ed="${i.id}" aria-label="Editar ${esc(i.nome)}">Editar</button></div></td></tr>`).join(''):'<tr><td colspan="6" class="muted">Nenhum item.</td></tr>';
+  <div class="tw"><table><thead><tr><th>Item</th><th class="n">Em estoque</th><th class="n">Reservado</th><th class="n">Disponível</th><th class="n hide-sm">Mínimo</th><th class="n hide-sm">Custo un.</th><th></th></tr></thead><tbody id="eBody"></tbody></table></div>
+  <p class="muted" style="margin-top:10px;font-size:13px"><b>Em estoque</b> = entradas menos saídas. <b>Reservado</b> = o que os pedidos em aberto (novo, confirmado, em produção) vão usar. <b>Disponível</b> = o que sobra para vender. Quando o pedido fica <b>pronto</b>, o reservado vira baixa no estoque sozinho. As linhas em vermelho estão com o disponível no mínimo ou abaixo.</p>`;
+  const L=D.estoque.filter(i=>i.ativo||eCat==='todos').filter(i=>eCat==='todos'||(eCat==='baixo'?disp(i)<=+i.estoque_minimo:i.categoria===eCat));
+  $('#eBody').innerHTML=L.length?L.map(i=>`<tr class="${disp(i)<=+i.estoque_minimo&&i.ativo?'low':''}"><td><b>${esc(i.nome)}</b>${i.ativo?'':' <span class="pill p-cancelado">inativo</span>'}<div class="muted" style="font-size:13px">${esc(i.categoria)}${i.fornecedor_nome?' · '+esc(i.fornecedor_nome):''}</div></td>
+    <td class="n">${nfmt(i.quantidade)} ${esc(i.unidade)}</td><td class="n">${reservado(i.id)?nfmt(reservado(i.id)):'—'}</td><td class="n"><b>${nfmt(disp(i))}</b> ${esc(i.unidade)}</td><td class="n hide-sm">${nfmt(i.estoque_minimo)}</td><td class="n hide-sm">${i.custo_unit!=null?brl4(i.custo_unit):'—'}</td>
+    <td><div class="acts-cell"><button class="btn sm dark" data-in="${i.id}">+ Entrada</button><button class="btn sm ghost" data-out="${i.id}">− Saída</button><button class="btn sm ghost" data-ed="${i.id}" aria-label="Editar ${esc(i.nome)}">Editar</button></div></td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nenhum item.</td></tr>';
   $('#eChips').onclick=e=>{const c=e.target.closest('.chip');if(c){eCat=c.dataset.k;vEstoque()}};
   $('#eNovo').onclick=()=>itemForm();
   $('#eMov').onclick=()=>movForm();
@@ -473,7 +669,10 @@ function itemForm(i){
   <div class="row"><label class="f">Categoria<select name="cat">${opts(CATS_ITEM,i.categoria)}</select></label>
   <label class="f">Unidade<select name="un">${opts(UNIDS,i.unidade)}</select></label>
   <label class="f">Estoque mínimo<input name="min" inputmode="decimal" value="${String(+i.estoque_minimo||0).replace('.',',')}"></label>
-  <label class="f">Custo por unidade (R$)<input name="custo" inputmode="decimal" value="${i.custo_unit!=null?String(+i.custo_unit).replace('.',','):''}"></label></div>
+  </div>
+  <div class="row"><label class="f">Preço do pacote (R$)<input name="pp" inputmode="decimal" value="${i.preco_pacote!=null?String(+i.preco_pacote).replace('.',','):''}"></label>
+  <label class="f">Quantidade no pacote <small>na unidade do item</small><input name="qp" inputmode="decimal" value="${i.qtd_pacote!=null?String(+i.qtd_pacote).replace('.',','):''}"></label>
+  <label class="f">Custo por unidade (R$) <small>calculado se preencher o pacote</small><input name="custo" inputmode="decimal" value="${i.custo_unit!=null?String(+i.custo_unit).replace('.',','):''}"></label></div>
   <div class="row"><label class="f">Fornecedor<select name="forn">${fornOpts(i.fornecedor_id)}</select></label>
   <label class="f">Situação<select name="at"><option value="1"${i.ativo?' selected':''}>Ativo</option><option value="0"${i.ativo?'':' selected'}>Inativo (some das listas)</option></select></label></div>
   ${edit?'':'<label class="f">Quantidade que você já tem hoje <small>(entra como primeira entrada)</small><input name="ini" inputmode="decimal"></label>'}`,
@@ -481,7 +680,9 @@ function itemForm(i){
    {t:'Cancelar',c:'ghost',fn:()=>{}},
    {t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
      if(!g('nome')){toast('Escreva o nome');return false}
-     const row={nome:g('nome'),categoria:g('cat'),unidade:g('un'),estoque_minimo:numIn(g('min'))||0,custo_unit:numIn(g('custo')),fornecedor_id:g('forn')?+g('forn'):null,ativo:g('at')==='1'};
+     const pp=numIn(g('pp')),qp=numIn(g('qp'));
+     const row={nome:g('nome'),categoria:g('cat'),unidade:g('un'),estoque_minimo:numIn(g('min'))||0,custo_unit:(pp>0&&qp>0)?+(pp/qp).toFixed(4):numIn(g('custo')),fornecedor_id:g('forn')?+g('forn'):null,ativo:g('at')==='1'};
+     if(D.v2){row.preco_pacote=pp;row.qtd_pacote=qp}
      if(edit)await q(sb.from('itens').update(row).eq('id',i.id));
      else{const r=await q(sb.from('itens').insert(row).select().single());const ini=numIn(g('ini'));if(ini>0)await q(sb.from('movimentacoes').insert({item_id:r.id,tipo:'entrada',quantidade:ini,obs:'Estoque inicial'}))}
      toast('Item salvo');await loadAll()}}]);
@@ -504,12 +705,12 @@ function movForm(itemId,tipo='entrada'){
     const qt=numIn(g('qtd'));if(!(qt>0)){toast('Escreva a quantidade');return false}
     const tp=g('tipo'),val=tp==='entrada'?numIn(g('val')):null,iid=+g('item');
     await q(sb.from('movimentacoes').insert({item_id:iid,tipo:tp,quantidade:qt,valor_total:val,fornecedor_id:tp==='entrada'&&g('forn')?+g('forn'):null,pedido_id:g('ped')?+g('ped'):null,data:g('data')||today(),obs:g('obs')||null}));
-    if(val>0)await q(sb.from('itens').update({custo_unit:+(val/qt).toFixed(4)}).eq('id',iid));
+    if(val>0)await q(sb.from('itens').update(D.v2?{custo_unit:+(val/qt).toFixed(4),preco_pacote:val,qtd_pacote:qt}:{custo_unit:+(val/qt).toFixed(4)}).eq('id',iid));
     toast(tp==='entrada'?'Entrada registrada':'Saída registrada');await loadAll()}}]);
   const sync=()=>{const tp=ov.querySelector('[name=tipo]').value,it=ativos.find(i=>i.id===+ov.querySelector('[name=item]').value);
     ov.querySelector('#mUn').textContent=it?'em '+it.unidade:'';
     ov.querySelector('#mValW').style.display=tp==='entrada'?'':'none';ov.querySelector('#mFornW').style.display=tp==='entrada'?'':'none';
-    ov.querySelector('#mHint').textContent=tp==='entrada'?'Se preencher o valor pago, ele entra como gasto no Financeiro e atualiza o custo por unidade do item.':'A saída só tira do estoque; não mexe no Financeiro.'};
+    ov.querySelector('#mHint').textContent=tp==='entrada'?'Se preencher o valor pago, ele entra como gasto no Financeiro e atualiza o custo do item. O custo das velas que usam esse item muda junto, na aba Custos e preços.':'A saída só tira do estoque; não mexe no Financeiro.'};
   ov.querySelector('[name=tipo]').onchange=sync;ov.querySelector('[name=item]').onchange=()=>{const it=ativos.find(i=>i.id===+ov.querySelector('[name=item]').value);if(it&&it.fornecedor_id)ov.querySelector('[name=forn]').value=it.fornecedor_id;sync()};sync();
 }
 
