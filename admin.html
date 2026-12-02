@@ -231,15 +231,16 @@ async function loadAll(){
     q(sb.from('precos').select('*').order('preco',{ascending:false}))
   ]);
   const soft=async pr=>{const {data,error}=await pr;if(error){console.warn(error);return null}return data};
-  const [produtos,comps,cfg]=await Promise.all([
+  const [produtos,comps,cfg,frags]=await Promise.all([
     soft(sb.from('produtos').select('*').order('id')),
     soft(sb.from('produto_componentes').select('*').order('id')),
-    soft(sb.from('config').select('*'))
+    soft(sb.from('config').select('*')),
+    soft(sb.from('fragrancias').select('*').order('ordem').order('nome'))
   ]);
   D={pedidos,itensPed,pags,estoque,movs,forn,desp,cli,precos};
   D.preco=Object.fromEntries(precos.map(p=>[p.recipiente,+p.preco]));
   D.v2=!!produtos;
-  D.produtos=produtos||[];D.comps=comps||[];
+  D.produtos=produtos||[];D.comps=comps||[];D.frags=frags;
   D.cfg={essencia_pct:0.15,margem:2.5,...Object.fromEntries((cfg||[]).map(c=>[c.chave,+c.valor]))};
   calcReservas();
   drawTabs();render();
@@ -255,14 +256,14 @@ async function start(){
 $('#refresh').onclick=()=>loadAll().then(()=>toast('Atualizado'));
 
 /* ---------------- abas ---------------- */
-const TABS=[['inicio','Início'],['pedidos','Pedidos'],['producao','Produção'],['estoque','Estoque'],['custos','Custos e preços'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
+const TABS=[['inicio','Início'],['pedidos','Pedidos'],['producao','Produção'],['estoque','Estoque'],['custos','Custos e preços'],['fragrancias','Fragrâncias'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
 let tab=(location.hash||'#inicio').slice(1);if(!TABS.some(t=>t[0]===tab))tab='inicio';
 function drawTabs(){
   const novos=D.pedidos.filter(p=>p.status==='novo').length;
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" data-k="${k}" aria-selected="${k===tab}">${l}${k==='pedidos'&&novos?`<span class="badge">${novos}</span>`:''}</button>`).join('');
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.k;history.replaceState(null,'','#'+tab);drawTabs();render();window.scrollTo(0,0)});
-function render(){({inicio:vInicio,pedidos:vPedidos,producao:vProducao,custos:vCustos,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
+function render(){({inicio:vInicio,pedidos:vPedidos,producao:vProducao,custos:vCustos,fragrancias:vFrag,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
 
 /* ---------------- modal ---------------- */
 function modal(title,html,actions=[],opts={}){
@@ -380,7 +381,7 @@ const itensEditorHtml=()=>`<div class="sec" id="ie"><h4>Velas</h4><div class="li
   <label class="f">Qtd<input name="iQtd" type="number" min="1" value="1"></label>
   <label class="f">Preço un.<input name="iPreco" inputmode="decimal"></label></div>
   <button type="button" class="btn ghost sm" id="iAdd" style="justify-self:start">+ Adicionar vela</button>
-  <datalist id="dlFrag">${FRAG.map(f=>`<option value="${esc(f)}">`).join('')}</datalist></div>`;
+  <datalist id="dlFrag">${(D.frags?D.frags.filter(f=>f.ativa).map(f=>f.nome):FRAG).map(f=>`<option value="${esc(f)}">`).join('')}</datalist></div>`;
 
 function pedidoForm(p){
   const edit=!!p;
@@ -644,6 +645,51 @@ function vProducao(){
   if(ativos.length){$('#sP').onchange=sim;$('#sQ').oninput=sim;sim()}else $('#sR').innerHTML='<div class="empty">Cadastre um produto em Custos e preços.</div>';
 }
 
+
+/* ================= FRAGRÂNCIAS ================= */
+const FAMS_BASE=['Gourmand & festivo','Floral','Fresco & cítrico','Amadeirado & âmbar','Aquáticos'];
+let frFiltro='todas';
+function vFrag(){
+  if(!D.frags){$('#main').innerHTML=`<div class="panel"><h3>Falta rodar a atualização do banco</h3><p>Para cadastrar fragrâncias pelo painel, rode o arquivo <b>atualizacao-fragrancias.sql</b> no Supabase (SQL Editor → Run).</p></div>`;return}
+  const F=D.frags;
+  const st=f=>!f.ativa?['oculta','p-cancelado']:f.esgotada?['esgotada','p-pendente']:['no site','p-pago'];
+  const L=F.filter(f=>frFiltro==='todas'||(frFiltro==='site'&&f.ativa&&!f.esgotada)||(frFiltro==='esgotadas'&&f.esgotada)||(frFiltro==='ocultas'&&!f.ativa)||(frFiltro==='semnotas'&&!(f.saida||f.coracao||f.fundo)));
+  $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts"><button class="btn" id="frNova">+ Nova fragrância</button></div></div>
+  <div class="chips" id="frChips">${[['todas','Todas ('+F.length+')'],['site','No site'],['esgotadas','Esgotadas'],['ocultas','Ocultas'],['semnotas','Sem notas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===frFiltro}">${l}</button>`).join('')}</div>
+  <div class="list" id="frList">${L.length?'':'<div class="empty">Nenhuma fragrância aqui.</div>'}</div>
+  <p class="muted" style="font-size:13px;margin-top:12px">O que você muda aqui aparece no site sozinho (o cliente vê ao abrir ou recarregar a página). <b>Esgotada</b> continua aparecendo, mas não dá para pedir. <b>Oculta</b> some do site.</p>`;
+  const l=$('#frList');
+  L.forEach(f=>{const [t,c]=st(f);const d=document.createElement('div');d.className='it click';d.tabIndex=0;
+    d.innerHTML=`<div><div class="t">${esc(f.nome)} <span class="pill ${c}">${t}</span>${f.destaque?`<span class="pill p-pronto">${esc(f.destaque)}</span>`:''}</div><div class="s">${esc(f.familia||'Sem família')} · ${f.saida||f.coracao||f.fundo?'com notas':'<span style="color:var(--bad)">sem notas</span>'}</div></div><div class="r"><span class="s">ordem ${f.ordem}</span></div>`;
+    d.onclick=()=>fragForm(f);d.onkeydown=e=>{if(e.key==='Enter')fragForm(f)};l.append(d)});
+  $('#frChips').onclick=e=>{const c=e.target.closest('.chip');if(c){frFiltro=c.dataset.k;vFrag()}};
+  $('#frNova').onclick=()=>fragForm();
+}
+function fragForm(f){
+  const edit=!!f;f=f||{nome:'',familia:'',descricao:'',saida:'',coracao:'',fundo:'',destaque:'',ativa:true,esgotada:false,ordem:(Math.max(0,...D.frags.map(x=>x.ordem))+10)};
+  const fams=[...new Set([...FAMS_BASE,...D.frags.map(x=>x.familia).filter(Boolean)])];
+  const sit=!f.ativa?'oculta':f.esgotada?'esgotada':'site';
+  modal(edit?f.nome:'Nova fragrância',`
+  <label class="f">Nome<input name="n" value="${esc(f.nome)}" placeholder="Ex.: Cranberry"></label>
+  <div class="row"><label class="f">Família <small>escolha ou escreva uma nova</small><input name="fa" list="dlFam" value="${esc(f.familia||'')}"></label>
+  <datalist id="dlFam">${fams.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <label class="f">No site<select name="si"><option value="site"${sit==='site'?' selected':''}>Aparece e pode pedir</option><option value="esgotada"${sit==='esgotada'?' selected':''}>Esgotada (aparece, não pode pedir)</option><option value="oculta"${sit==='oculta'?' selected':''}>Oculta (não aparece)</option></select></label></div>
+  <label class="f">Descrição curta <small>aparece na ficha da fragrância</small><textarea name="d">${esc(f.descricao||'')}</textarea></label>
+  <label class="f">Notas de saída <small>o primeiro perfume</small><input name="t" value="${esc(f.saida||'')}"></label>
+  <label class="f">Notas de coração <small>o perfume que fica</small><input name="m" value="${esc(f.coracao||'')}"></label>
+  <label class="f">Notas de fundo <small>o que permanece no ar</small><input name="b" value="${esc(f.fundo||'')}"></label>
+  <div class="row"><label class="f">Selo <small>opcional, ex.: Lançamento, Favorita da casa</small><input name="h" value="${esc(f.destaque||'')}"></label>
+  <label class="f">Ordem no site <small>menor aparece primeiro</small><input name="o" type="number" value="${f.ordem}"></label></div>
+  <p class="muted" style="margin:0;font-size:13px">Sem notas, o site mostra "as notas desta fragrância chegam em breve".</p>`,
+  [...(edit?[{t:'Apagar',c:'danger sm',sp:true,fn:()=>{confirmDel(`Apagar a fragrância ${f.nome}? Os pedidos antigos continuam com o nome dela. Se só quer tirar do site, escolha "Oculta".`,async()=>{await q(sb.from('fragrancias').delete().eq('id',f.id));toast('Fragrância apagada');await loadAll()})}}]:[]),
+   {t:'Cancelar',c:'ghost',fn:()=>{}},
+   {t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
+     if(!g('n')){toast('Escreva o nome');return false}
+     if(D.frags.some(x=>x.nome.toLowerCase()===g('n').toLowerCase()&&x.id!==f.id)){toast('Já existe uma fragrância com esse nome');return false}
+     const row={nome:g('n'),familia:g('fa')||null,descricao:g('d')||null,saida:g('t')||null,coracao:g('m')||null,fundo:g('b')||null,destaque:g('h')||null,ativa:g('si')!=='oculta',esgotada:g('si')==='esgotada',ordem:parseInt(g('o'))||0};
+     if(edit)await q(sb.from('fragrancias').update(row).eq('id',f.id));else await q(sb.from('fragrancias').insert(row));
+     toast('Fragrância salva. Já está no site.');await loadAll()}}]);
+}
 /* ================= ESTOQUE ================= */
 let eCat='todos';
 function vEstoque(){

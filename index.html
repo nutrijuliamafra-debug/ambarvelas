@@ -514,20 +514,25 @@ document.getElementById('jarW').innerHTML=jar(124,150);
 document.getElementById('jarP').innerHTML=jar(112,104);
 
 const grid=document.getElementById('grid'),chips=document.getElementById('chips');
+// família pelo nome (a lista vem do painel; esta acima é a reserva se o banco não responder)
+E.forEach(e=>{e.fam=FAM[e.f]||null});
+const ORDEM_FAM=Object.values(FAM);
+const famLabel=e=>e.fam||'Coleção Âmbar';
+function famList(){const pos=l=>l==='Coleção Âmbar'?99:(ORDEM_FAM.indexOf(l)<0?50:ORDEM_FAM.indexOf(l));return [...new Set(E.map(famLabel))].sort((a,b)=>pos(a)-pos(b)||a.localeCompare(b))}
 document.getElementById('nTotal').textContent=E.length;
 let cur='all';
-const cats=[['all','Todas']].concat(Object.entries(FAM));
-function drawChips(){chips.innerHTML=cats.map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===cur}">${esc(l)}</button>`).join('')}
+function drawChips(){chips.innerHTML=[['all','Todas'],...famList().map(l=>[l,l])].map(([k,l])=>`<button class="chip" data-k="${esc(k)}" aria-pressed="${k===cur}">${esc(l)}</button>`).join('')}
 function drawGrid(){
-  grid.innerHTML=E.map((e,i)=>({e,i})).filter(({e})=>cur==='all'||e.f===cur).map(({e,i})=>
-    `<div><button class="lab" data-i="${i}" aria-label="Ver notas de ${esc(e.n)}"><span class="logo">ÂMBAR</span><strong>${esc(e.n)}</strong><small>VELA ARTESANAL</small></button>
-     <div class="meta"><span>${esc(FAM[e.f]||'Coleção Âmbar')}</span>${e.hi?`<span class="hi">${esc(e.hi)}</span>`:''}</div></div>`).join('');
+  grid.innerHTML=E.map((e,i)=>({e,i})).filter(({e})=>cur==='all'||famLabel(e)===cur).map(({e,i})=>
+    `<div><button class="lab" data-i="${i}" aria-label="Ver notas de ${esc(e.n)}"${e.esg?' style="opacity:.55"':''}><span class="logo">ÂMBAR</span><strong>${esc(e.n)}</strong><small>VELA ARTESANAL</small></button>
+     <div class="meta"><span>${esc(famLabel(e))}</span>${e.esg?'<span class="hi">Esgotada</span>':e.hi?`<span class="hi">${esc(e.hi)}</span>`:''}</div></div>`).join('');
 }
 chips.addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)return;cur=b.dataset.k;drawChips();drawGrid()});
 const sheet=document.getElementById('sheet');let last=null,openIdx=0;
 function open(i){
   const e=E[i];last=document.activeElement;openIdx=i;
-  document.getElementById('sFam').textContent=FAM[e.f]||'Coleção Âmbar';
+  document.getElementById('sFam').textContent=famLabel(e);
+  const w=document.getElementById('sWant');w.disabled=!!e.esg;w.textContent=e.esg?'Esgotada no momento':'Quero esta fragrância';
   document.getElementById('sTitle').textContent=e.n;
   document.getElementById('sDesc').textContent=e.d||'';
   document.getElementById('sBody').innerHTML=e.t?
@@ -551,9 +556,11 @@ const cart=[];let qty=1;
 
 // lista de fragrâncias agrupada por família
 const fra=$('oFra');
-fra.innerHTML='<option value="">Escolha a fragrância</option>'+
-  Object.entries(FAM).map(([k,l])=>`<optgroup label="${esc(l)}">${E.filter(e=>e.f===k).map(e=>`<option>${esc(e.n)}</option>`).join('')}</optgroup>`).join('')+
-  (E.some(e=>!e.f)?`<optgroup label="Coleção Âmbar">${E.filter(e=>!e.f).map(e=>`<option>${esc(e.n)}</option>`).join('')}</optgroup>`:'');
+function buildFra(){const v=fra.value;
+  fra.innerHTML='<option value="">Escolha a fragrância</option>'+
+    famList().map(l=>`<optgroup label="${esc(l)}">${E.filter(e=>famLabel(e)===l).map(e=>`<option value="${esc(e.n)}"${e.esg?' disabled':''}>${esc(e.n)}${e.esg?' (esgotada)':''}</option>`).join('')}</optgroup>`).join('');
+  if(v&&E.some(e=>e.n===v&&!e.esg))fra.value=v}
+buildFra();
 
 function showPrices(){document.querySelectorAll('[data-preco]').forEach(el=>{const v=PRECO[el.dataset.preco];if(v!=null)el.textContent=brl(v)})}
 const val=n=>document.querySelector(`input[name=${n}]:checked`).value;
@@ -591,6 +598,14 @@ const CFG=window.AMBAR_CONFIG||{};
 let sb=null;
 try{if(window.supabase&&CFG.SUPABASE_URL&&/^https:\/\//.test(CFG.SUPABASE_URL))sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{auth:{persistSession:false}})}catch(e){sb=null}
 if(sb){sb.from('precos').select('recipiente,preco').then(({data})=>{if(data){data.forEach(p=>PRECO[p.recipiente]=+p.preco);showPrices();drawCart()}})}
+// fragrâncias cadastradas no painel
+if(sb){sb.from('fragrancias').select('*').order('ordem').order('nome').then(({data,error})=>{
+  if(error||!data||!data.length)return;
+  E.length=0;data.forEach(r=>E.push({n:r.nome,fam:r.familia||null,d:r.descricao||'',t:r.saida||'',m:r.coracao||'',b:r.fundo||'',hi:r.destaque||'',esg:r.esgotada}));
+  document.getElementById('nTotal').textContent=E.length;
+  if(cur!=='all'&&!famList().includes(cur))cur='all';
+  drawChips();drawGrid();buildFra();
+})}
 
 $('of').addEventListener('submit',async ev=>{
   ev.preventDefault();
