@@ -602,9 +602,59 @@ function fichaForm(pr){
 }
 
 /* ================= PRODUÇÃO ================= */
-let simProd=null,simQtd=10;
+let simProd=null,simQtd=10,prodModo='pedidos',prodBusca='';
 function vProducao(){
   if(!D.v2){$('#main').innerHTML=precisaAtualizar();return}
+  if(prodModo==='pedidos')return vProducaoPedidos();
+  vProducaoResumo();
+}
+const prodTabs=()=>`<div class="chips" id="prChips">${[['pedidos','Por pedido'],['resumo','Resumo e compras']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===prodModo}">${l}</button>`).join('')}</div>`;
+function ligaProdTabs(){$('#prChips').onclick=e=>{const c=e.target.closest('.chip');if(c){prodModo=c.dataset.k;vProducao()}}}
+const g0=v=>nfmt(Math.round(v));
+function quandoTxt(d){if(!d)return 'sem data';const hoje=today();const dias=Math.round((new Date(d+'T12:00')-new Date(hoje+'T12:00'))/864e5);
+  return dias<0?`<span style="color:var(--bad)">atrasado (${dbr(d)})</span>`:dias===0?'<b>hoje</b>':dias===1?'<b>amanhã</b> ('+dbr(d)+')':dbr(d)+` (em ${dias} dias)`}
+function vProducaoPedidos(){
+  const b=prodBusca.toLowerCase().trim();
+  const L=D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado)
+    .filter(p=>!b||String(p.id)===b.replace('#','')||p.cliente_nome.toLowerCase().includes(b))
+    .sort((a,c)=>(a.data_entrega||'9999').localeCompare(c.data_entrega||'9999')||a.id-c.id);
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2><div class="acts"><input class="search" id="prBusca" placeholder="Buscar nome ou nº do pedido" value="${esc(prodBusca)}"></div></div>${prodTabs()}
+  <div style="display:grid;gap:18px" id="prList">${L.length?'':'<div class="empty">Nenhum pedido para produzir.</div>'}</div>`;
+  ligaProdTabs();
+  const inp=$('#prBusca');inp.oninput=e=>{prodBusca=e.target.value;const pos=inp.selectionStart;vProducaoPedidos();const n=$('#prBusca');n.focus();n.setSelectionRange(pos,pos)};
+  const box=$('#prList');
+  L.forEach(p=>{
+    const its=D.itensPed.filter(i=>i.pedido_id===p.id);
+    let tCera=0,tEss=0;const ess={};const outros={};
+    const linhas=its.map(i=>{const pr=prodDe(i.recipiente,i.pavio);if(!pr)return `<tr><td><b>${esc(i.fragrancia)}</b><div class="muted" style="font-size:13px">${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}</div></td><td class="n">${i.quantidade}</td><td colspan="3" style="color:var(--bad)">Sem ficha para este vidro e pavio (cadastre em Custos e preços)</td></tr>`;
+      const f=fichaDe(pr.id);const cera=f.filter(c=>c.tipo==='cera').reduce((s,c)=>s+c.qtd,0),es=f.filter(c=>c.tipo==='essencia').reduce((s,c)=>s+c.qtd,0);
+      tCera+=cera*i.quantidade;tEss+=es*i.quantidade;ess[i.fragrancia]=(ess[i.fragrancia]||0)+es*i.quantidade;
+      f.filter(c=>c.tipo==='fixo'&&c.item).forEach(c=>{const k=c.item.nome;outros[k]=(outros[k]||{q:0,u:c.item.unidade});outros[k].q+=c.qtd*i.quantidade});
+      return `<tr><td><b>${esc(i.fragrancia)}</b><div class="muted" style="font-size:13px">${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)} · ${g0(pr.peso_total)} g</div></td><td class="n">${i.quantidade}</td>
+        <td class="n"><b>${g0(cera)} g</b>${i.quantidade>1?`<div class="muted" style="font-size:13px">${g0(cera*i.quantidade)} g no total</div>`:''}</td>
+        <td class="n"><b>${nfmt(Math.round(es*10)/10)} g</b>${i.quantidade>1?`<div class="muted" style="font-size:13px">${nfmt(Math.round(es*i.quantidade*10)/10)} g no total</div>`:''}</td></tr>`}).join('');
+    const nVelas=its.reduce((s,i)=>s+i.quantidade,0);
+    const d=document.createElement('div');d.className='panel';
+    d.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start;margin-bottom:8px">
+      <div><h3 style="margin:0">Pedido #${p.id} · ${esc(p.cliente_nome)} <span class="pill ${stCls(p.status)}">${esc(p.status)}</span></h3>
+      <div class="muted" style="font-size:14px;margin-top:4px">Para: ${quandoTxt(p.data_entrega)} · ${nVelas} vela${nVelas==1?'':'s'} · ${p.entrega==='entrega'?'entrega':'retirada'}</div>
+      ${p.obs?`<div style="font-size:14px;margin-top:6px;background:var(--soft);padding:6px 10px;border-radius:8px">${esc(p.obs)}</div>`:''}</div>
+      <div class="acts-cell">${p.status!=='em produção'?`<button class="btn sm ghost" data-st="em produção">Começar produção</button>`:''}<button class="btn sm dark" data-st="pronto">Marcar como pronto</button><button class="btn sm ghost" data-ab="1">Abrir pedido</button></div></div>
+      <div class="tw" style="border:0;padding:0"><table><thead><tr><th>Vela</th><th class="n">Qtd</th><th class="n">Cera por vela</th><th class="n">Essência por vela</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <div class="cols" style="margin-top:12px;gap:12px">
+        <div><h4 style="margin:0 0 6px;font-size:15px">Para separar</h4><table>
+          <tr><td>Cera</td><td class="n"><b>${g0(tCera)} g</b></td></tr>
+          ${Object.entries(ess).map(([k,v])=>`<tr><td>Essência ${esc(k)}</td><td class="n"><b>${nfmt(Math.round(v*10)/10)} g</b></td></tr>`).join('')}
+        </table></div>
+        <div><h4 style="margin:0 0 6px;font-size:15px">Materiais</h4><table>${Object.entries(outros).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${nfmt(o.q)} ${esc(o.u)}</td></tr>`).join('')}</table></div>
+      </div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">Essência a ${nfmt(D.cfg.essencia_pct*100)}% sobre a cera. Ao marcar como pronto, os materiais saem do estoque sozinhos.</p>`;
+    d.querySelectorAll('[data-st]').forEach(bt=>bt.onclick=async()=>{bt.disabled=true;await q(sb.from('pedidos').update({status:bt.dataset.st}).eq('id',p.id));toast(bt.dataset.st==='pronto'?`Pedido #${p.id} pronto. Estoque atualizado.`:`Pedido #${p.id} em produção`);await loadAll()});
+    d.querySelector('[data-ab]').onclick=()=>pedidoDetalhe(p.id);
+    box.append(d);
+  });
+}
+function vProducaoResumo(){
   const ativos=D.produtos.filter(p=>p.ativo);
   if(simProd==null&&ativos.length)simProd=ativos[0].id;
   // 1. pedidos em aberto
@@ -615,7 +665,7 @@ function vProducao(){
   const totCompra=compra.reduce((s,c)=>s+(c.falta>0&&c.valor?c.valor:0),0);
   // 2. quantas dá para fazer
   const capac=ativos.map(pr=>{const f=fichaDe(pr.id).filter(c=>c.qtd>0);if(!f.length)return {pr,n:0,lim:null};let n=Infinity,lim=null;f.forEach(c=>{const d=c.item?disp(c.item):0;const k=Math.floor(Math.max(0,d)/c.qtd+1e-9);if(k<n){n=k;lim=c.item}});return {pr,n,lim}});
-  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}
   <div class="cols">
     <div class="panel"><h3>Para os pedidos em aberto</h3>
       ${linhas.length?`<table><tr><th>Fragrância</th><th class="n">Velas</th></tr>${Object.entries(porFrag).sort((a,b)=>b[1]-a[1]).map(([k,n])=>{const [f,v]=k.split('|');return `<tr><td><b>${esc(f)}</b><div class="muted" style="font-size:13px">${esc(v)}</div></td><td class="n">${n}</td></tr>`}).join('')}</table>
@@ -633,6 +683,7 @@ function vProducao(){
       </div>
     </div>
   </div>`;
+  ligaProdTabs();
   const sim=()=>{simProd=+$('#sP').value;simQtd=Math.max(1,parseInt($('#sQ').value)||1);
     const f=fichaDe(simProd);const custo=f.reduce((s,c)=>s+c.custo,0)*simQtd;let ok=true;
     $('#sR').innerHTML=`<table><tr><th>Material</th><th class="n">Precisa</th><th class="n">Disponível</th></tr>${f.map(c=>{const need=c.qtd*simQtd,d=c.item?disp(c.item):0;if(need>d+1e-9)ok=false;return `<tr${need>d+1e-9?' class="low"':''}><td>${esc(c.item?c.item.nome:'?')}</td><td class="n">${nfmt(Math.round(need*100)/100)} ${esc(c.item?c.item.unidade:'')}</td><td class="n">${nfmt(d)}</td></tr>`}).join('')}
