@@ -735,13 +735,54 @@ function vProducaoResumo(){
 
 /* ================= FRAGRÂNCIAS ================= */
 const FAMS_BASE=['Gourmand & festivo','Floral','Fresco & cítrico','Amadeirado & âmbar','Aquáticos'];
-let frFiltro='todas';
+let frFiltro='todas',frModo='cadastro',rkMes=null;
+const frTabs=()=>`<div class="chips" id="frModo">${[['cadastro','Cadastro'],['ranking','Mais vendidas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===frModo}">${l}</button>`).join('')}</div>`;
+function ligaFrTabs(){$('#frModo').onclick=e=>{const c=e.target.closest('.chip');if(c){frModo=c.dataset.k;vFrag()}}}
+const nomeMes=m=>{const [a,b]=m.split('-');return ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+b-1]+' de '+a};
+function vRanking(){
+  if(rkMes===null)rkMes=mesAtual();
+  const ok=D.pedidos.filter(p=>p.status!=='cancelado'&&(rkMes==='tudo'||ymd(p.criado_em).startsWith(rkMes)));
+  const ids=new Set(ok.map(p=>p.id));
+  const m={};D.itensPed.filter(i=>ids.has(i.pedido_id)).forEach(i=>{const r=(m[i.fragrancia]=m[i.fragrancia]||{velas:0,ped:new Set(),whisky:0,pote:0,outro:0,valor:0});
+    r.velas+=i.quantidade;r.ped.add(i.pedido_id);if(i.recipiente==='whisky')r.whisky+=i.quantidade;else if(i.recipiente==='pote')r.pote+=i.quantidade;else r.outro+=i.quantidade;r.valor+=i.quantidade*+i.preco_unit});
+  const L=Object.entries(m).sort((a,b)=>b[1].velas-a[1].velas||b[1].valor-a[1].valor);
+  const tot=L.reduce((s,[,r])=>s+r.velas,0),totV=L.reduce((s,[,r])=>s+r.valor,0),max=L.length?L[0][1].velas:1;
+  const paradas=(D.frags||[]).filter(f=>f.ativa&&!m[f.nome]);
+  // meses com pedido, para a evolução
+  const meses=[...new Set(D.pedidos.filter(p=>p.status!=='cancelado').map(p=>ymd(p.criado_em).slice(0,7)))].sort().slice(-6);
+  const porMes=meses.map(mm=>{const ps=new Set(D.pedidos.filter(p=>p.status!=='cancelado'&&ymd(p.criado_em).startsWith(mm)).map(p=>p.id));return {mm,v:D.itensPed.filter(i=>ps.has(i.pedido_id)).reduce((s,i)=>s+i.quantidade,0)}});
+  const maxM=Math.max(1,...porMes.map(x=>x.v));
+  $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts"><button class="chip" id="rkTudo" aria-pressed="${rkMes==='tudo'}">Desde o início</button><input type="month" id="rkMes" value="${rkMes==='tudo'?'':rkMes}" style="width:auto"></div></div>${frTabs()}
+  <div class="kpis">
+    <div class="kpi"><span>Período</span><b style="font-size:20px">${rkMes==='tudo'?'Desde o início':nomeMes(rkMes)}</b></div>
+    <div class="kpi"><span>Velas vendidas</span><b>${tot}</b></div>
+    <div class="kpi"><span>Pedidos</span><b>${ok.length}</b></div>
+    <div class="kpi"><span>Valor das velas</span><b class="num pos">${brl(totV)}</b></div>
+    <div class="kpi"><span>Fragrâncias vendidas</span><b>${L.length}</b></div>
+  </div>
+  <div class="cols">
+    <div class="panel" style="grid-column:1/-1"><h3>Ranking ${rkMes==='tudo'?'geral':'de '+nomeMes(rkMes)}</h3>
+    ${L.length?`<div class="tw" style="border:0;padding:0"><table><thead><tr><th class="n">#</th><th>Fragrância</th><th style="min-width:160px">Velas</th><th class="n">Pedidos</th><th class="n hide-sm">Whisky</th><th class="n hide-sm">Pote</th><th class="n">Valor</th><th class="n hide-sm">% das velas</th></tr></thead><tbody>
+    ${L.map(([n,r],k)=>`<tr><td class="n">${k+1}º</td><td><b>${esc(n)}</b>${D.orig&&D.orig[n]?`<div class="muted" style="font-size:13px">${esc(D.orig[n])}</div>`:''}</td>
+      <td><div style="display:flex;align-items:center;gap:8px"><div style="height:10px;border-radius:5px;background:var(--honey);width:${Math.max(4,r.velas/max*120)}px"></div><b>${r.velas}</b></div></td>
+      <td class="n">${r.ped.size}</td><td class="n hide-sm">${r.whisky||'—'}</td><td class="n hide-sm">${r.pote||'—'}</td><td class="n">${brl(r.valor)}</td><td class="n hide-sm">${tot?nfmt(Math.round(r.velas/tot*1000)/10):0}%</td></tr>`).join('')}
+    </tbody></table></div>`:'<div class="empty">Nenhuma vela vendida neste período.</div>'}</div>
+    ${porMes.length?`<div class="panel"><h3>Velas por mês</h3><table>${porMes.map(x=>`<tr style="cursor:pointer" data-mm="${x.mm}"><td>${nomeMes(x.mm)}</td><td><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div style="height:10px;border-radius:5px;background:var(--honey);width:${Math.max(4,x.v/maxM*140)}px"></div><b>${x.v}</b></div></td></tr>`).join('')}</table><p class="muted" style="font-size:13px;margin:8px 0 0">Toque num mês para ver o ranking dele.</p></div>`:''}
+    ${paradas.length?`<div class="panel"><h3>Sem vendas ${rkMes==='tudo'?'até agora':'neste mês'} (${paradas.length})</h3><p class="muted" style="margin-top:0;font-size:13px">Fragrâncias que estão no site e ninguém pediu. Boas candidatas a divulgar ou a sair do catálogo.</p><div style="display:flex;flex-wrap:wrap;gap:6px">${paradas.map(f=>`<span class="pill p-site" style="font-size:13px;padding:3px 10px">${esc(fragNome(f.nome))}</span>`).join('')}</div></div>`:''}
+  </div>
+  <p class="muted" style="font-size:13px;margin-top:12px">Conta todos os pedidos que não foram cancelados, pela data em que o pedido foi feito. "Valor" é o preço das velas, sem desconto e sem frete.</p>`;
+  ligaFrTabs();
+  $('#rkTudo').onclick=()=>{rkMes='tudo';vRanking()};
+  $('#rkMes').onchange=e=>{rkMes=e.target.value||mesAtual();vRanking()};
+  $('#main').querySelectorAll('[data-mm]').forEach(t=>t.onclick=()=>{rkMes=t.dataset.mm;vRanking()});
+}
 function vFrag(){
+  if(D.frags&&frModo==='ranking')return vRanking();
   if(!D.frags){$('#main').innerHTML=`<div class="panel"><h3>Falta rodar a atualização do banco</h3><p>Para cadastrar fragrâncias pelo painel, rode o arquivo <b>atualizacao-fragrancias.sql</b> no Supabase (SQL Editor → Run).</p></div>`;return}
   const F=D.frags;
   const st=f=>!f.ativa?['oculta','p-cancelado']:f.esgotada?['esgotada','p-pendente']:['no site','p-pago'];
   const L=F.filter(f=>frFiltro==='todas'||(frFiltro==='site'&&f.ativa&&!f.esgotada)||(frFiltro==='esgotadas'&&f.esgotada)||(frFiltro==='ocultas'&&!f.ativa)||(frFiltro==='semnotas'&&!(f.saida||f.coracao||f.fundo)));
-  $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts"><button class="btn" id="frNova">+ Nova fragrância</button></div></div>
+  $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts"><button class="btn" id="frNova">+ Nova fragrância</button></div></div>${frTabs()}
   <div class="chips" id="frChips">${[['todas','Todas ('+F.length+')'],['site','No site'],['esgotadas','Esgotadas'],['ocultas','Ocultas'],['semnotas','Sem notas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===frFiltro}">${l}</button>`).join('')}</div>
   ${painelPreciso()}
   <div class="list" id="frList">${L.length?'':'<div class="empty">Nenhuma fragrância aqui.</div>'}</div>
@@ -751,6 +792,7 @@ function vFrag(){
   L.forEach(f=>{const [t,c]=st(f);const d=document.createElement('div');d.className='it click';d.tabIndex=0;const nd=need[f.nome];
     d.innerHTML=`<div><div class="t">${esc(fragNome(f.nome))} <span class="pill ${c}">${t}</span>${f.destaque?`<span class="pill p-pronto">${esc(f.destaque)}</span>`:''}</div><div class="s">${esc(f.familia||'Sem família')} · ${f.saida||f.coracao||f.fundo?'com notas':'<span style="color:var(--bad)">sem notas</span>'}</div></div><div class="r">${nd?`<b class="num">${nfmt(Math.round(nd.g*10)/10)} g</b><span class="s">para ${nd.velas} vela${nd.velas>1?'s':''} em aberto</span>`:`<span class="s">ordem ${f.ordem}</span>`}</div>`;
     d.onclick=()=>fragForm(f);d.onkeydown=e=>{if(e.key==='Enter')fragForm(f)};l.append(d)});
+  ligaFrTabs();
   $('#frChips').onclick=e=>{const c=e.target.closest('.chip');if(c){frFiltro=c.dataset.k;vFrag()}};
   $('#frNova').onclick=()=>fragForm();
 }
