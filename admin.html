@@ -231,17 +231,19 @@ async function loadAll(){
     q(sb.from('precos').select('*').order('preco',{ascending:false}))
   ]);
   const soft=async pr=>{const {data,error}=await pr;if(error){console.warn(error);return null}return data};
-  const [produtos,comps,cfg,frags,origs]=await Promise.all([
+  const [produtos,comps,cfg,frags,origs,fest]=await Promise.all([
     soft(sb.from('produtos').select('*').order('id')),
     soft(sb.from('produto_componentes').select('*').order('id')),
     soft(sb.from('config').select('*')),
     soft(sb.from('fragrancias').select('*').order('ordem').order('nome')),
-    soft(sb.from('fragrancia_original').select('*'))
+    soft(sb.from('fragrancia_original').select('*')),
+    soft(sb.from('fragrancia_estoque').select('*'))
   ]);
   D={pedidos,itensPed,pags,estoque,movs,forn,desp,cli,precos};
   D.preco=Object.fromEntries(precos.map(p=>[p.recipiente,+p.preco]));
   D.v2=!!produtos;
   D.produtos=produtos||[];D.comps=comps||[];D.frags=frags;D.temOrig=!!origs;
+  D.temFest=!!fest;D.fest={};(fest||[]).forEach(e=>{const f=(frags||[]).find(x=>x.id===e.fragrancia_id);if(f)D.fest[f.nome]={g:+e.gramas,min:+e.minimo}});
   D.orig={};(origs||[]).forEach(o=>{const f=(frags||[]).find(x=>x.id===o.fragrancia_id);if(f)D.orig[f.nome]=o.nome_original});
   D.cfg={essencia_pct:0.15,margem:2.5,...Object.fromEntries((cfg||[]).map(c=>[c.chave,+c.valor]))};
   calcReservas();
@@ -304,6 +306,7 @@ function vInicio(){
   const f=finMes(mesAtual());
   const baixo=D.estoque.filter(i=>i.ativo&&disp(i)<=+i.estoque_minimo);
   const faltam=faltaParaPedidos();
+  const essF=D.temFest?Object.entries(essPorFrag()).map(([n,v])=>({n,falta:v.g-(D.fest[n]?D.fest[n].g:0)})).filter(x=>x.falta>0.05):[];
   const velas=abertos.reduce((s,p)=>s+ +p.qtd_velas,0);
   // velas a produzir por fragrância/vidro
   const prod={};D.itensPed.forEach(it=>{const p=D.pedidos.find(x=>x.id===it.pedido_id);if(!p||!['novo','confirmado','em produção'].includes(p.status))return;const k=`${it.fragrancia}|${vidroNome(it.recipiente)}|${it.pavio}`;prod[k]=(prod[k]||0)+it.quantidade});
@@ -322,7 +325,7 @@ function vInicio(){
     <div class="panel"><h3>Pedidos em aberto</h3><div class="list" id="hAb">${abertos.length?'':'<div class="empty">Nenhum pedido em aberto.</div>'}</div></div>
     <div style="display:grid;gap:18px;align-content:start">
       <div class="panel"><h3>Para produzir</h3>${prodL.length?`<table><tr><th>Vela</th><th class="n">Qtd</th></tr>${prodL.map(([k,n])=>{const [fr,vi,pa]=k.split('|');return `<tr><td><b>${esc(fr)}</b><div class="muted" style="font-size:13px">${esc(vi)} · pavio de ${esc(pa)}</div></td><td class="n">${n}</td></tr>`}).join('')}</table>`:'<div class="empty">Nada para produzir agora.</div>'}</div>
-      ${faltam.length?`<div class="panel" style="border-color:var(--bad)"><h3>Falta material para os pedidos</h3><table>${faltam.map(f=>`<tr><td>${esc(f.item.nome)}</td><td class="n" style="color:var(--bad)">faltam ${nfmt(f.falta)} ${esc(f.item.unidade)}</td></tr>`).join('')}</table><p class="muted" style="font-size:13px;margin:8px 0 0">Veja a lista de compras na aba Produção.</p></div>`:''}
+      ${faltam.length||essF.length?`<div class="panel" style="border-color:var(--bad)"><h3>Falta material para os pedidos</h3><table>${faltam.map(f=>`<tr><td>${esc(f.item.nome)}</td><td class="n" style="color:var(--bad)">faltam ${nfmt(f.falta)} ${esc(f.item.unidade)}</td></tr>`).join('')}${essF.map(x=>`<tr><td>Essência ${esc(fragNome(x.n))}</td><td class="n" style="color:var(--bad)">faltam ${nfmt(Math.round(x.falta*10)/10)} g</td></tr>`).join('')}</table><p class="muted" style="font-size:13px;margin:8px 0 0">Veja a lista de compras na aba Produção.</p></div>`:''}
       <div class="panel"><h3>Estoque baixo</h3>${baixo.length?`<table>${baixo.map(i=>`<tr><td>${esc(i.nome)}</td><td class="n">${nfmt(disp(i))} ${esc(i.unidade)} disponível</td></tr>`).join('')}</table>`:'<div class="empty">Tudo certo no estoque.</div>'}</div>
     </div>
   </div>`;
@@ -496,9 +499,15 @@ function painelPreciso(titulo){
 function tabelaEssencias(){
   const m=essPorFrag();const L=Object.entries(m).sort((a,b)=>b[1].g-a[1].g);
   if(!L.length)return '<div class="empty">Nenhum pedido em aberto.</div>';
-  const tot=L.reduce((s,[,v])=>s+v.g,0);
-  return `<table><tr><th>Fragrância</th><th class="n">Velas</th><th class="n">Essência</th></tr>${L.map(([n,v])=>`<tr><td><b>${esc(n)}</b>${D.orig[n]?`<div class="muted" style="font-size:13px">${esc(D.orig[n])}</div>`:''}</td><td class="n">${v.velas}</td><td class="n"><b>${nfmt(Math.round(v.g*10)/10)} g</b></td></tr>`).join('')}
-  <tr><td><b>Total</b></td><td></td><td class="n"><b>${nfmt(Math.round(tot*10)/10)} g</b></td></tr></table>`;
+  const tot=L.reduce((s,[,v])=>s+v.g,0);const r1=v=>nfmt(Math.round(v*10)/10);
+  if(!D.temFest)return `<table><tr><th>Fragrância</th><th class="n">Velas</th><th class="n">Essência</th></tr>${L.map(([n,v])=>`<tr><td><b>${esc(n)}</b>${D.orig[n]?`<div class="muted" style="font-size:13px">${esc(D.orig[n])}</div>`:''}</td><td class="n">${v.velas}</td><td class="n"><b>${r1(v.g)} g</b></td></tr>`).join('')}
+  <tr><td><b>Total</b></td><td></td><td class="n"><b>${r1(tot)} g</b></td></tr></table>`;
+  let totF=0;
+  const rows=L.map(([n,v])=>{const tem=D.fest[n]?D.fest[n].g:0;const falta=Math.max(0,v.g-tem);totF+=falta;
+    return `<tr${falta>0?' class="low"':''}><td><b>${esc(n)}</b>${D.orig[n]?`<div class="muted" style="font-size:13px">${esc(D.orig[n])}</div>`:''}<div class="muted" style="font-size:13px">${v.velas} vela${v.velas>1?'s':''}</div></td><td class="n"><b>${r1(v.g)} g</b></td><td class="n">${D.fest[n]?r1(tem)+' g':'<span class="muted">—</span>'}</td><td class="n">${falta>0?`<b style="color:var(--bad)">${r1(falta)} g</b>`:'✓'}</td></tr>`}).join('');
+  return `<table><tr><th>Fragrância</th><th class="n">Precisa</th><th class="n">Tenho</th><th class="n">Falta</th></tr>${rows}
+  <tr><td><b>Total</b></td><td class="n"><b>${r1(tot)} g</b></td><td></td><td class="n">${totF>0?`<b style="color:var(--bad)">${r1(totF)} g</b>`:'✓'}</td></tr></table>
+  <button class="btn sm ghost" style="margin-top:10px" onclick="window.__estoqueEss&&window.__estoqueEss()">Atualizar quanto tenho de cada essência</button>`;
 }
 const ABERTOS=['novo','confirmado','em produção'];
 const prodDe=(rec,pav)=>D.produtos.find(p=>p.recipiente===rec&&p.pavio===pav);
@@ -782,7 +791,7 @@ function vFrag(){
   const F=D.frags;
   const st=f=>!f.ativa?['oculta','p-cancelado']:f.esgotada?['esgotada','p-pendente']:['no site','p-pago'];
   const L=F.filter(f=>frFiltro==='todas'||(frFiltro==='site'&&f.ativa&&!f.esgotada)||(frFiltro==='esgotadas'&&f.esgotada)||(frFiltro==='ocultas'&&!f.ativa)||(frFiltro==='semnotas'&&!(f.saida||f.coracao||f.fundo)));
-  $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts"><button class="btn" id="frNova">+ Nova fragrância</button></div></div>${frTabs()}
+  $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts">${D.temFest?'<button class="btn ghost" id="frEst">Estoque das essências</button>':''}<button class="btn" id="frNova">+ Nova fragrância</button></div></div>${frTabs()}
   <div class="chips" id="frChips">${[['todas','Todas ('+F.length+')'],['site','No site'],['esgotadas','Esgotadas'],['ocultas','Ocultas'],['semnotas','Sem notas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===frFiltro}">${l}</button>`).join('')}</div>
   ${painelPreciso()}
   <div class="list" id="frList">${L.length?'':'<div class="empty">Nenhuma fragrância aqui.</div>'}</div>
@@ -790,12 +799,27 @@ function vFrag(){
   const l=$('#frList');
   const need=essPorFrag();
   L.forEach(f=>{const [t,c]=st(f);const d=document.createElement('div');d.className='it click';d.tabIndex=0;const nd=need[f.nome];
-    d.innerHTML=`<div><div class="t">${esc(fragNome(f.nome))} <span class="pill ${c}">${t}</span>${f.destaque?`<span class="pill p-pronto">${esc(f.destaque)}</span>`:''}</div><div class="s">${esc(f.familia||'Sem família')} · ${f.saida||f.coracao||f.fundo?'com notas':'<span style="color:var(--bad)">sem notas</span>'}</div></div><div class="r">${nd?`<b class="num">${nfmt(Math.round(nd.g*10)/10)} g</b><span class="s">para ${nd.velas} vela${nd.velas>1?'s':''} em aberto</span>`:`<span class="s">ordem ${f.ordem}</span>`}</div>`;
+    d.innerHTML=`<div><div class="t">${esc(fragNome(f.nome))} <span class="pill ${c}">${t}</span>${f.destaque?`<span class="pill p-pronto">${esc(f.destaque)}</span>`:''}</div><div class="s">${esc(f.familia||'Sem família')} · ${f.saida||f.coracao||f.fundo?'com notas':'<span style="color:var(--bad)">sem notas</span>'}</div></div><div class="r">${D.temFest?(()=>{const e=D.fest[f.nome];const tem=e?e.g:null;const baixo=e&&(e.g<=e.min&&e.min>0||nd&&e.g<nd.g);return `<b class="num"${baixo?' style="color:var(--bad)"':''}>${tem!=null?'tenho '+nfmt(Math.round(tem*10)/10)+' g':'<span class="muted" style="font-weight:400">sem estoque lançado</span>'}</b>`})():''}${nd?`<span class="s">precisa ${nfmt(Math.round(nd.g*10)/10)} g para ${nd.velas} vela${nd.velas>1?'s':''}</span>`:(D.temFest?'':`<span class="s">ordem ${f.ordem}</span>`)}</div>`;
     d.onclick=()=>fragForm(f);d.onkeydown=e=>{if(e.key==='Enter')fragForm(f)};l.append(d)});
   ligaFrTabs();
   $('#frChips').onclick=e=>{const c=e.target.closest('.chip');if(c){frFiltro=c.dataset.k;vFrag()}};
   $('#frNova').onclick=()=>fragForm();
+  if($('#frEst'))$('#frEst').onclick=estoqueEssForm;
 }
+function estoqueEssForm(){
+  const F=(D.frags||[]).filter(f=>f.ativa||D.fest[f.nome]);const need=essPorFrag();
+  modal('Estoque das essências',`<p class="muted" style="margin:0;font-size:13px">Escreva quanto você tem hoje de cada essência, em gramas. Quando um pedido fica <b>pronto</b>, a essência dele sai daqui sozinha. Deixe em branco o que não quiser mudar.</p>
+  <div class="tw"><table><thead><tr><th>Fragrância</th><th class="n">Precisa</th><th style="width:120px">Tenho (g)</th><th style="width:110px" class="hide-sm">Mínimo (g)</th></tr></thead><tbody>
+  ${F.map(f=>{const e=D.fest[f.nome];const n=need[f.nome];return `<tr><td><b>${esc(f.nome)}</b>${D.orig[f.nome]?`<div class="muted" style="font-size:13px">${esc(D.orig[f.nome])}</div>`:''}</td><td class="n">${n?nfmt(Math.round(n.g*10)/10)+' g':'—'}</td>
+    <td><input data-fid="${f.id}" data-k="g" inputmode="decimal" value="${e?String(+e.g).replace('.',','):''}" placeholder="0"></td><td class="hide-sm"><input data-fid="${f.id}" data-k="min" inputmode="decimal" value="${e&&e.min?String(+e.min).replace('.',','):''}" placeholder="0"></td></tr>`}).join('')}
+  </tbody></table></div>`,
+  [{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Salvar',c:'dark',fn:async ov=>{
+    const rows={};ov.querySelectorAll('[data-fid]').forEach(i=>{const id=+i.dataset.fid;const v=numIn(i.value);if(v==null)return;(rows[id]=rows[id]||{fragrancia_id:id})[i.dataset.k==='g'?'gramas':'minimo']=v});
+    const lista=Object.values(rows).map(r=>{const f=D.frags.find(x=>x.id===r.fragrancia_id);const e=D.fest[f.nome]||{g:0,min:0};return {fragrancia_id:r.fragrancia_id,gramas:r.gramas??e.g,minimo:r.minimo??e.min,atualizado_em:new Date().toISOString()}});
+    if(!lista.length){toast('Nada para salvar');return false}
+    await q(sb.from('fragrancia_estoque').upsert(lista,{onConflict:'fragrancia_id'}));toast('Estoque das essências salvo');await loadAll()}}]);
+}
+window.__estoqueEss=()=>{if(D.temFest)estoqueEssForm()};
 function fragForm(f){
   const edit=!!f;f=f||{nome:'',familia:'',descricao:'',saida:'',coracao:'',fundo:'',destaque:'',ativa:true,esgotada:false,ordem:(Math.max(0,...D.frags.map(x=>x.ordem))+10)};
   const fams=[...new Set([...FAMS_BASE,...D.frags.map(x=>x.familia).filter(Boolean)])];
@@ -812,6 +836,7 @@ function fragForm(f){
   <label class="f">Notas de fundo <small>o que permanece no ar</small><input name="b" value="${esc(f.fundo||'')}"></label>
   <div class="row"><label class="f">Selo <small>opcional, ex.: Lançamento, Favorita da casa</small><input name="h" value="${esc(f.destaque||'')}"></label>
   <label class="f">Ordem no site <small>menor aparece primeiro</small><input name="o" type="number" value="${f.ordem}"></label></div>
+  ${D.temFest?`<div class="row"><label class="f">Tenho de essência (g) <small>só você vê</small><input name="eg" inputmode="decimal" value="${D.fest[f.nome]?String(D.fest[f.nome].g).replace('.',','):''}"></label><label class="f">Estoque mínimo (g)<input name="em" inputmode="decimal" value="${D.fest[f.nome]&&D.fest[f.nome].min?String(D.fest[f.nome].min).replace('.',','):''}"></label></div>`:''}
   <p class="muted" style="margin:0;font-size:13px">Sem notas, o site mostra "as notas desta fragrância chegam em breve".</p>`,
   [...(edit?[{t:'Apagar',c:'danger sm',sp:true,fn:()=>{confirmDel(`Apagar a fragrância ${f.nome}? Os pedidos antigos continuam com o nome dela. Se só quer tirar do site, escolha "Oculta".`,async()=>{await q(sb.from('fragrancias').delete().eq('id',f.id));toast('Fragrância apagada');await loadAll()})}}]:[]),
    {t:'Cancelar',c:'ghost',fn:()=>{}},
@@ -821,6 +846,7 @@ function fragForm(f){
      const row={nome:g('n'),familia:g('fa')||null,descricao:g('d')||null,saida:g('t')||null,coracao:g('m')||null,fundo:g('b')||null,destaque:g('h')||null,ativa:g('si')!=='oculta',esgotada:g('si')==='esgotada',ordem:parseInt(g('o'))||0};
      let fid=f.id;
      if(edit)await q(sb.from('fragrancias').update(row).eq('id',f.id));else{const r=await q(sb.from('fragrancias').insert(row).select().single());fid=r.id}
+     if(D.temFest&&(g('eg')!==''||g('em')!=='')){await q(sb.from('fragrancia_estoque').upsert({fragrancia_id:fid,gramas:numIn(g('eg'))??0,minimo:numIn(g('em'))??0,atualizado_em:new Date().toISOString()},{onConflict:'fragrancia_id'}))}
      if(D.temOrig){const o=g('orig');if(o)await q(sb.from('fragrancia_original').upsert({fragrancia_id:fid,nome_original:o}));else if(edit)await q(sb.from('fragrancia_original').delete().eq('fragrancia_id',fid))}
      toast('Fragrância salva. Já está no site.');await loadAll()}}]);
 }
