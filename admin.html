@@ -122,6 +122,12 @@ tr.low td{background:var(--badbg)}
 .ct a,.panel a{color:var(--honey);font-weight:500}
 @media(max-width:600px){.it{grid-template-columns:minmax(0,1fr)}.it .r{text-align:left}.hide-sm{display:none}}
 </style>
+<style>
+.ck{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1.5px solid var(--line);border-radius:999px;cursor:pointer;font-size:14px;margin:3px 4px 0 0;user-select:none}
+.ck input{width:18px;height:18px;margin:0;accent-color:#4a2c0e;cursor:pointer}
+.ck:has(input:checked){background:var(--soft);border-color:var(--ok);color:var(--ok);font-weight:600}
+.ck:has(input:disabled){opacity:.6;cursor:wait}
+</style>
 </head>
 <body>
 
@@ -420,9 +426,11 @@ function pedidoForm(p){
     if(ex)cliente_id=ex.id;else if(ct!=='—'){const c=await q(sb.from('clientes').insert({nome:g('nome'),contato_tipo:g('ctt'),contato:ct}).select().single());cliente_id=c.id}
     const row={cliente_id,cliente_nome:g('nome'),contato_tipo:g('ctt'),contato:ct,entrega:g('ent'),endereco:g('end')||null,data_entrega:g('dt')||null,status:g('st'),obs:g('obs')||null,desconto:desc,frete:fr,subtotal:sub,total:Math.max(0,sub-desc+fr)};
     let id=p.id;
+    const antes={};if(edit&&prontasOk())D.itensPed.filter(i=>i.pedido_id===id).forEach(i=>{const k=i.fragrancia+'|'+i.recipiente+'|'+i.pavio;antes[k]=(antes[k]||0)+fe(i)});
     if(edit){await q(sb.from('pedidos').update(row).eq('id',id));await q(sb.from('pedido_itens').delete().eq('pedido_id',id))}
     else{const r=await q(sb.from('pedidos').insert({...row,origem:'manual'}).select().single());id=r.id}
-    await q(sb.from('pedido_itens').insert(itens.map(i=>({pedido_id:id,fragrancia:i.fragrancia,recipiente:i.recipiente,pavio:i.pavio,quantidade:i.quantidade,preco_unit:i.preco_unit}))));
+    await q(sb.from('pedido_itens').insert(itens.map(i=>{const r={pedido_id:id,fragrancia:i.fragrancia,recipiente:i.recipiente,pavio:i.pavio,quantidade:i.quantidade,preco_unit:i.preco_unit};
+      const k=i.fragrancia+'|'+i.recipiente+'|'+i.pavio;if(antes[k]){r.feitas=Math.min(antes[k],i.quantidade);antes[k]-=r.feitas}return r})));
     if(!edit){const v=numIn(g('pgv'));if(v>0)await q(sb.from('pagamentos').insert({pedido_id:id,valor:v,forma:g('pgf')}))}
     if(D.v2){if(edit)await q(sb.rpc('sincronizar_pedido',{p_id:id}));else if(['pronto','entregue'].includes(row.status))await q(sb.rpc('sincronizar_pedido',{p_id:id}))}
     toast(edit?'Pedido salvo':`Pedido #${id} criado`);await loadAll();
@@ -443,7 +451,7 @@ function pedidoDetalhe(id){
   ${p.obs?`<p style="margin:8px 0 0;background:var(--soft);padding:10px 12px;border-radius:10px">${esc(p.obs)}</p>`:''}</div>
   <div class="row"><label class="f">Status<select id="dSt">${opts(STATUS,p.status)}</select></label>
   <label class="f">Para o dia<input type="date" id="dDt" value="${esc(p.data_entrega||'')}"></label></div>
-  <div class="sec"><h4>Velas</h4><div class="lines">${its.map(i=>`<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}</div></div><span class="num">${brl(i.preco_unit*i.quantidade)}</span></div>`).join('')}</div>
+  <div class="sec"><h4>Velas</h4><div class="lines">${its.map(i=>`<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}${prontasOk()&&fe(i)>0?` · <b style="color:${fe(i)>=i.quantidade?'var(--ok)':'inherit'}">${fe(i)>=i.quantidade?'✓ pronta'+(i.quantidade>1?'s':''):fe(i)+' de '+i.quantidade+' prontas'}</b>`:''}</div></div><span class="num">${brl(i.preco_unit*i.quantidade)}</span></div>`).join('')}</div>
   <div class="sum"><span class="muted">Velas ${brl(p.subtotal)}${+p.desconto?` − desconto ${brl(p.desconto)}`:''}${+p.frete?` + frete ${brl(p.frete)}`:''}</span><b>Total ${brl(p.total)}</b></div>
   ${D.v2?(()=>{const c=custoPedido(id);const st=estoquePedidoTxt(p);return `<div class="sum"><span class="muted">Custo das velas ${brl(c)} · lucro estimado <b style="font-size:15px;color:${p.total-c>=0?'var(--ok)':'var(--bad)'}">${brl(p.total-c)}</b></span></div><p class="muted" style="margin:0;font-size:13px">${st}</p>`})():''}</div>
   <div class="sec"><h4>Pagamentos <span class="pill p-${pgSt(p)||'pendente'}">${pgSt(p)||'—'}</span></h4>
@@ -477,8 +485,9 @@ function essPorFrag(){
   const m={};if(!D.v2)return m;
   const ab=new Set(D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado).map(p=>p.id));
   D.itensPed.forEach(i=>{if(!ab.has(i.pedido_id))return;const pr=prodDe(i.recipiente,i.pavio);if(!pr)return;
-    const e=fichaDe(pr.id).filter(c=>c.tipo==='essencia').reduce((s,c)=>s+c.qtd,0)*i.quantidade;
-    const v=(m[i.fragrancia]=m[i.fragrancia]||{g:0,velas:0});v.g+=e;v.velas+=i.quantidade});
+    const n=falta(i);if(n<=0)return;
+    const e=fichaDe(pr.id).filter(c=>c.tipo==='essencia').reduce((s,c)=>s+c.qtd,0)*n;
+    const v=(m[i.fragrancia]=m[i.fragrancia]||{g:0,velas:0});v.g+=e;v.velas+=n});
   return m;
 }
 // tudo o que os pedidos em aberto precisam: materiais + essência por fragrância
@@ -531,9 +540,29 @@ function materiais(linhas){
   linhas.forEach(l=>fichaDe(l.produto_id).forEach(c=>{m[c.item_id]=(m[c.item_id]||0)+c.qtd*l.qtd}));
   return m;
 }
+// ===== velas prontas dentro do pedido =====
+const prontasOk=()=>!D.itensPed.length||('feitas' in D.itensPed[0]);
+const fe=i=>Math.max(0,Math.min(+i.feitas||0,i.quantidade));
+const falta=i=>i.quantidade-fe(i);
+const resumoProntas=id=>{const its=D.itensPed.filter(i=>i.pedido_id===id);return {f:its.reduce((s,i)=>s+fe(i),0),n:its.reduce((s,i)=>s+i.quantidade,0)}};
+const avisoProntas=()=>prontasOk()?'':`<div class="panel" style="margin-bottom:18px;border-color:var(--bad)"><b>Falta uma atualização no banco para marcar as velas prontas.</b><p class="muted" style="margin:6px 0 0;font-size:14px">Rode no Supabase (SQL Editor) o código "velas-prontas.sql" e depois toque em Atualizar.</p></div>`;
+function ctrlProntas(i){if(!prontasOk())return '';const f=fe(i),q=i.quantidade;let h='';
+  for(let k=0;k<q;k++)h+=`<label class="ck"><input type="checkbox" data-pr="${i.id}"${k<f?' checked':''}> ${q>1?(k+1)+'ª vela pronta':'Pronta'}</label>`;
+  return `<div>${h}</div>`}
+function ligaProntas(root){root.querySelectorAll('[data-pr]').forEach(cb=>cb.onchange=async()=>{
+  const id=+cb.dataset.pr;const i=D.itensPed.find(x=>x.id===id);if(!i)return;
+  const box=[...root.querySelectorAll(`[data-pr="${id}"]`)];const n=box.filter(x=>x.checked).length;box.forEach(x=>x.disabled=true);
+  const y=scrollY;
+  try{await q(sb.rpc('marcar_prontas',{p_item:id,p_feitas:n}))}catch(e){await loadAll();scrollTo(0,y);return}
+  const nome=fragNome(i.fragrancia)+' · '+vidroNome(i.recipiente);
+  toast(n>fe(i)?`Baixa feita: ${nome}`:`Baixa desfeita: ${nome}`);
+  const its=D.itensPed.filter(x=>x.pedido_id===i.pedido_id);
+  await loadAll();scrollTo(0,y);
+  const r=resumoProntas(i.pedido_id);if(r.f>=r.n)toast(`Pedido #${i.pedido_id}: todas as velas prontas. Toque em Marcar como pronto.`);
+})}
 function linhasPedidosAbertos(){
   const ab=new Set(D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado).map(p=>p.id));
-  const L=[];D.itensPed.forEach(i=>{if(!ab.has(i.pedido_id))return;const pr=prodDe(i.recipiente,i.pavio);if(pr)L.push({produto_id:pr.id,qtd:i.quantidade})});
+  const L=[];D.itensPed.forEach(i=>{if(!ab.has(i.pedido_id))return;const pr=prodDe(i.recipiente,i.pavio);const n=falta(i);if(pr&&n>0)L.push({produto_id:pr.id,qtd:n})});
   return L;
 }
 function calcReservas(){D.reserva=D.v2?materiais(linhasPedidosAbertos()):{}}
@@ -663,7 +692,7 @@ function vProducaoPedidos(){
   const L=D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado)
     .filter(p=>!b||String(p.id)===b.replace('#','')||p.cliente_nome.toLowerCase().includes(b))
     .sort((a,c)=>(a.data_entrega||'9999').localeCompare(c.data_entrega||'9999')||a.id-c.id);
-  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2><div class="acts"><input class="search" id="prBusca" placeholder="Buscar nome ou nº do pedido" value="${esc(prodBusca)}"></div></div>${prodTabs()}
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2><div class="acts"><input class="search" id="prBusca" placeholder="Buscar nome ou nº do pedido" value="${esc(prodBusca)}"></div></div>${prodTabs()}${avisoProntas()}
   ${b?'':painelPreciso()}
   <div style="display:grid;gap:18px" id="prList">${L.length?'':'<div class="empty">Nenhum pedido para produzir.</div>'}</div>`;
   ligaProdTabs();
@@ -674,29 +703,30 @@ function vProducaoPedidos(){
     let tCera=0,tEss=0;const ess={};const outros={};
     const linhas=its.map(i=>{const pr=prodDe(i.recipiente,i.pavio);if(!pr)return `<tr><td><b>${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}</div></td><td class="n">${i.quantidade}</td><td colspan="3" style="color:var(--bad)">Sem ficha para este vidro e pavio (cadastre em Custos e preços)</td></tr>`;
       const f=fichaDe(pr.id);const cera=f.filter(c=>c.tipo==='cera').reduce((s,c)=>s+c.qtd,0),es=f.filter(c=>c.tipo==='essencia').reduce((s,c)=>s+c.qtd,0);
-      tCera+=cera*i.quantidade;tEss+=es*i.quantidade;ess[i.fragrancia]=(ess[i.fragrancia]||0)+es*i.quantidade;
-      f.filter(c=>c.tipo==='fixo'&&c.item).forEach(c=>{const k=c.item.nome;outros[k]=(outros[k]||{q:0,u:c.item.unidade});outros[k].q+=c.qtd*i.quantidade});
-      return `<tr><td><b>${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)} · ${g0(pr.peso_total)} g</div></td><td class="n">${i.quantidade}</td>
+      const fz=falta(i);tCera+=cera*fz;tEss+=es*fz;if(fz>0)ess[i.fragrancia]=(ess[i.fragrancia]||0)+es*fz;
+      f.filter(c=>c.tipo==='fixo'&&c.item).forEach(c=>{if(fz<=0)return;const k=c.item.nome;outros[k]=(outros[k]||{q:0,u:c.item.unidade});outros[k].q+=c.qtd*fz});
+      return `<tr${fz<=0?' style="opacity:.7"':''}><td><b>${fz<=0?'✓ ':''}${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)} · ${g0(pr.peso_total)} g</div>${ctrlProntas(i)}</td><td class="n">${i.quantidade}</td>
         <td class="n"><b>${g0(cera)} g</b>${i.quantidade>1?`<div class="muted" style="font-size:13px">${g0(cera*i.quantidade)} g no total</div>`:''}</td>
         <td class="n"><b>${nfmt(Math.round(es*10)/10)} g</b>${i.quantidade>1?`<div class="muted" style="font-size:13px">${nfmt(Math.round(es*i.quantidade*10)/10)} g no total</div>`:''}</td></tr>`}).join('');
     const nVelas=its.reduce((s,i)=>s+i.quantidade,0);
     const d=document.createElement('div');d.className='panel';
     d.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start;margin-bottom:8px">
       <div><h3 style="margin:0">Pedido #${p.id} · ${esc(p.cliente_nome)} <span class="pill ${stCls(p.status)}">${esc(p.status)}</span></h3>
-      <div class="muted" style="font-size:14px;margin-top:4px">Para: ${quandoTxt(p.data_entrega)} · ${nVelas} vela${nVelas==1?'':'s'} · ${p.entrega==='entrega'?'entrega':'retirada'}</div>
+      <div class="muted" style="font-size:14px;margin-top:4px">Para: ${quandoTxt(p.data_entrega)} · ${nVelas} vela${nVelas==1?'':'s'} · ${p.entrega==='entrega'?'entrega':'retirada'}${prontasOk()?(()=>{const r=resumoProntas(p.id);return r.f>=r.n?' · <b style="color:var(--ok)">✓ todas prontas</b>':r.f>0?` · <b style="color:#9c5f12">parcial: ${r.f} de ${r.n} prontas</b>`:''})():''}</div>
       ${p.obs?`<div style="font-size:14px;margin-top:6px;background:var(--soft);padding:6px 10px;border-radius:8px">${esc(p.obs)}</div>`:''}</div>
       <div class="acts-cell">${p.status!=='em produção'?`<button class="btn sm ghost" data-st="em produção">Começar produção</button>`:''}<button class="btn sm dark" data-st="pronto">Marcar como pronto</button><button class="btn sm ghost" data-ab="1">Abrir pedido</button></div></div>
       <div class="tw" style="border:0;padding:0"><table><thead><tr><th>Vela</th><th class="n">Qtd</th><th class="n">Cera por vela</th><th class="n">Essência por vela</th></tr></thead><tbody>${linhas}</tbody></table></div>
       <div class="cols" style="margin-top:12px;gap:12px">
-        <div><h4 style="margin:0 0 6px;font-size:15px">Para separar</h4><table>
+        <div><h4 style="margin:0 0 6px;font-size:15px">Para separar${prontasOk()&&resumoProntas(p.id).f?' (só o que falta)':''}</h4><table>
           <tr><td>Cera</td><td class="n"><b>${g0(tCera)} g</b></td></tr>
           ${Object.entries(ess).map(([k,v])=>`<tr><td>Essência ${esc(fragNome(k))}</td><td class="n"><b>${nfmt(Math.round(v*10)/10)} g</b></td></tr>`).join('')}
         </table></div>
         <div><h4 style="margin:0 0 6px;font-size:15px">Materiais</h4><table>${Object.entries(outros).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${nfmt(o.q)} ${esc(o.u)}</td></tr>`).join('')}</table></div>
       </div>
-      <p class="muted" style="font-size:13px;margin:10px 0 0">Essência a ${nfmt(D.cfg.essencia_pct*100)}% sobre a cera. Ao marcar como pronto, os materiais saem do estoque sozinhos.</p>`;
+      <p class="muted" style="font-size:13px;margin:10px 0 0">Essência a ${nfmt(D.cfg.essencia_pct*100)}% sobre a cera. Ao marcar uma vela como pronta, os materiais dela saem do estoque na hora (desmarcando, voltam). Ao marcar o pedido como pronto, sai só o que ainda faltava.</p>`;
     d.querySelectorAll('[data-st]').forEach(bt=>bt.onclick=async()=>{bt.disabled=true;await q(sb.from('pedidos').update({status:bt.dataset.st}).eq('id',p.id));toast(bt.dataset.st==='pronto'?`Pedido #${p.id} pronto. Estoque atualizado.`:`Pedido #${p.id} em produção`);await loadAll()});
     d.querySelector('[data-ab]').onclick=()=>pedidoDetalhe(p.id);
+    ligaProntas(d);
     box.append(d);
   });
 }
@@ -704,38 +734,40 @@ function vProducaoPedidos(){
 function vProducaoLote(){
   const ab=D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado);
   const pedPor=new Map(ab.map(p=>[p.id,p]));
-  const G={},porVidro={};let nVelas=0;
+  const G={},porVidro={};let nVelas=0,nFeitas=0;
   D.itensPed.forEach(i=>{const p=pedPor.get(i.pedido_id);if(!p)return;
-    const f=(G[i.fragrancia]=G[i.fragrancia]||{tipos:{},velas:0,cera:0,ess:0,data:null,peds:{},semFicha:false});
-    const k=i.recipiente+'|'+i.pavio;const t=(f.tipos[k]=f.tipos[k]||{rec:i.recipiente,pav:i.pavio,qtd:0,cera:0,ess:0,peso:null,ok:true});
+    const f=(G[i.fragrancia]=G[i.fragrancia]||{tipos:{},velas:0,feitas:0,cera:0,ess:0,data:null,its:[]});
+    const k=i.recipiente+'|'+i.pavio;const t=(f.tipos[k]=f.tipos[k]||{rec:i.recipiente,pav:i.pavio,qtd:0,feitas:0,cU:0,eU:0,peso:null,ok:true});
     const pr=prodDe(i.recipiente,i.pavio);
-    if(pr){const ff=fichaDe(pr.id);const c=ff.filter(x=>x.tipo==='cera').reduce((s,x)=>s+x.qtd,0),e=ff.filter(x=>x.tipo==='essencia').reduce((s,x)=>s+x.qtd,0);
-      t.cera+=c*i.quantidade;t.ess+=e*i.quantidade;t.peso=+pr.peso_total;f.cera+=c*i.quantidade;f.ess+=e*i.quantidade}
-    else{t.ok=false;f.semFicha=true}
-    t.qtd+=i.quantidade;f.velas+=i.quantidade;nVelas+=i.quantidade;
-    const vn=vidroNome(i.recipiente)+' · pavio de '+i.pavio;porVidro[vn]=(porVidro[vn]||0)+i.quantidade;
-    f.peds[p.id]=(f.peds[p.id]||0)+i.quantidade;
-    if(p.data_entrega&&(!f.data||p.data_entrega<f.data))f.data=p.data_entrega;
+    if(pr){const ff=fichaDe(pr.id);t.cU=ff.filter(x=>x.tipo==='cera').reduce((s,x)=>s+x.qtd,0);t.eU=ff.filter(x=>x.tipo==='essencia').reduce((s,x)=>s+x.qtd,0);t.peso=+pr.peso_total}else t.ok=false;
+    const fz=falta(i),feitas=fe(i);
+    t.qtd+=i.quantidade;t.feitas+=feitas;f.velas+=i.quantidade;f.feitas+=feitas;nVelas+=i.quantidade;nFeitas+=feitas;
+    f.cera+=t.cU*fz;f.ess+=t.eU*fz;
+    if(fz>0){const vn=vidroNome(i.recipiente)+' · pavio de '+i.pavio;porVidro[vn]=(porVidro[vn]||0)+fz}
+    f.its.push(i);
+    if(fz>0&&p.data_entrega&&(!f.data||p.data_entrega<f.data))f.data=p.data_entrega;
   });
-  const L=Object.entries(G).sort((a,b)=>(a[1].data||'9999').localeCompare(b[1].data||'9999')||b[1].velas-a[1].velas);
-  const r1=v=>nfmt(Math.round(v*10)/10);
-  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}
+  const L=Object.entries(G).sort((a,b)=>((a[1].feitas>=a[1].velas)-(b[1].feitas>=b[1].velas))||(a[1].data||'9999').localeCompare(b[1].data||'9999')||b[1].velas-a[1].velas);
+  const r1=v=>nfmt(Math.round(v*10)/10);const faltaT=nVelas-nFeitas;
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}${avisoProntas()}
   ${L.length?`<div class="panel" style="margin-bottom:18px"><h3>O que produzir agora</h3>
-    <p class="muted" style="margin-top:0;font-size:14px">${nVelas} vela${nVelas==1?'':'s'} de ${L.length} fragrância${L.length==1?'':'s'}, somando ${ab.length} pedido${ab.length==1?'':'s'} em aberto. Faça cada fragrância de uma vez, em todos os tamanhos.</p>
-    <table><tr><th>Vidro</th><th class="n">Velas</th></tr>${Object.entries(porVidro).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n"><b>${v}</b></td></tr>`).join('')}</table></div>
-  <div style="display:grid;gap:18px">${L.map(([n,f])=>`<div class="panel">
+    <p class="muted" style="margin-top:0;font-size:14px">${faltaT} vela${faltaT==1?'':'s'} para fazer${nFeitas?` (${nFeitas} de ${nVelas} já prontas)`:''}, somando ${ab.length} pedido${ab.length==1?'':'s'} em aberto. Faça cada fragrância de uma vez, em todos os tamanhos.</p>
+    ${Object.keys(porVidro).length?`<table><tr><th>Vidro</th><th class="n">Falta fazer</th></tr>${Object.entries(porVidro).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n"><b>${v}</b></td></tr>`).join('')}</table>`:'<p style="margin:0;color:var(--ok)"><b>✓ Todas as velas dos pedidos em aberto já estão prontas.</b></p>'}</div>
+  <div style="display:grid;gap:18px">${L.map(([n,f])=>{const pronto=f.feitas>=f.velas;return `<div class="panel"${pronto?' style="opacity:.8"':''}>
     <div style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:baseline">
-      <h3 style="margin:0">${esc(fragNome(n))}</h3><span class="muted" style="font-size:14px">${f.velas} vela${f.velas==1?'':'s'} · primeira entrega: ${quandoTxt(f.data)}</span></div>
-    <div class="tw" style="border:0;padding:0;margin-top:10px"><table><thead><tr><th>Tamanho</th><th class="n">Qtd</th><th class="n">Cera</th><th class="n">Essência</th></tr></thead><tbody>
-      ${Object.values(f.tipos).sort((a,b)=>(b.peso||0)-(a.peso||0)||a.pav.localeCompare(b.pav)).map(t=>`<tr><td><b>${esc(vidroNome(t.rec))}</b><div class="muted" style="font-size:13px">pavio de ${esc(t.pav)}${t.peso?` · ${g0(t.peso)} g cada`:''}</div></td><td class="n"><b>${t.qtd}</b></td>
-        ${t.ok?`<td class="n">${g0(t.cera)} g</td><td class="n">${r1(t.ess)} g</td>`:`<td colspan="2" style="color:var(--bad)">Sem ficha (cadastre em Custos e preços)</td>`}</tr>`).join('')}
-      <tr><td><b>Derreter de uma vez</b></td><td class="n"><b>${f.velas}</b></td><td class="n"><b>${g0(f.cera)} g</b></td><td class="n"><b>${r1(f.ess)} g</b></td></tr></tbody></table></div>
-    <div style="margin-top:10px;font-size:14px"><span class="muted">Pedidos:</span> ${Object.entries(f.peds).map(([id,q])=>{const p=pedPor.get(+id);return `<button class="chip" style="min-height:32px;padding:0 12px;font-size:13px;margin:3px 2px" data-ped="${id}">#${id} ${esc(p.cliente_nome)} · ${q}</button>`}).join('')}</div>
-  </div>`).join('')}</div>
-  <p class="muted" style="font-size:13px;margin-top:14px">Essência a ${nfmt(D.cfg.essencia_pct*100)}% sobre a cera, ou o % da ficha de cada vela. A baixa no estoque continua acontecendo quando cada pedido é marcado como pronto, em Por pedido.</p>`
+      <h3 style="margin:0">${pronto?'✓ ':''}${esc(fragNome(n))}</h3><span class="muted" style="font-size:14px">${pronto?'todas prontas':`faltam ${f.velas-f.feitas} de ${f.velas} · primeira entrega: ${quandoTxt(f.data)}`}</span></div>
+    ${pronto?'':`<div class="tw" style="border:0;padding:0;margin-top:10px"><table><thead><tr><th>Tamanho</th><th class="n">Fazer</th><th class="n">Cera</th><th class="n">Essência</th></tr></thead><tbody>
+      ${Object.values(f.tipos).filter(t=>t.qtd>t.feitas).sort((a,b)=>(b.peso||0)-(a.peso||0)||a.pav.localeCompare(b.pav)).map(t=>{const fz=t.qtd-t.feitas;return `<tr><td><b>${esc(vidroNome(t.rec))}</b><div class="muted" style="font-size:13px">pavio de ${esc(t.pav)}${t.peso?` · ${g0(t.peso)} g cada`:''}${t.feitas?` · ${t.feitas} já pronta${t.feitas>1?'s':''}`:''}</div></td><td class="n"><b>${fz}</b></td>
+        ${t.ok?`<td class="n">${g0(t.cU*fz)} g</td><td class="n">${r1(t.eU*fz)} g</td>`:`<td colspan="2" style="color:var(--bad)">Sem ficha (cadastre em Custos e preços)</td>`}</tr>`}).join('')}
+      <tr><td><b>Derreter de uma vez</b></td><td class="n"><b>${f.velas-f.feitas}</b></td><td class="n"><b>${g0(f.cera)} g</b></td><td class="n"><b>${r1(f.ess)} g</b></td></tr></tbody></table></div>`}
+    <h4 style="margin:14px 0 6px;font-size:15px">Velas de cada pedido</h4>
+    <div class="tw" style="border:0;padding:0"><table>${f.its.sort((a,b)=>a.pedido_id-b.pedido_id).map(i=>{const p=pedPor.get(i.pedido_id);return `<tr><td><button class="chip" style="min-height:32px;padding:0 12px;font-size:13px" data-ped="${p.id}">#${p.id} ${esc(p.cliente_nome)}</button><div class="muted" style="font-size:13px;margin-top:4px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}</div>${ctrlProntas(i)}</td></tr>`}).join('')}</table></div>
+  </div>`}).join('')}</div>
+  <p class="muted" style="font-size:13px;margin-top:14px">Marcando uma vela como pronta, os materiais dela saem do estoque na hora. Desmarcando, voltam. Quando o pedido for marcado como pronto, sai só o que ainda faltava.</p>`
   :'<div class="empty">Nenhum pedido em aberto para produzir.</div>'}`;
   ligaProdTabs();
   $('#main').querySelectorAll('[data-ped]').forEach(b=>b.onclick=()=>pedidoDetalhe(+b.dataset.ped));
+  ligaProntas($('#main'));
 }
 function vProducaoResumo(){
   const ativos=D.produtos.filter(p=>p.ativo);
