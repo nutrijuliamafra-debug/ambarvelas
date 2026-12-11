@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz olfativo Âmbar</title>
+<meta name="claude:search" content="Quiz olfativo de uma marca de velas aromáticas artesanais. A pessoa responde sete perguntas rápidas em cartões grandes e recebe um perfil olfativo com as quatro velas que mais combinam, com porcentagem de combinação, notas e vidro sugerido. Visual de etiqueta branca sobre tons âmbar e mel, com imagem para compartilhar nos stories.">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: calmo, elegante, um pouco brincalhão; poucas cores, muito ar.
+IDEA: cada resposta vira uma etiqueta Âmbar; o resultado é o rótulo da sua vela.
+PICTURE: o próprio quiz — cartões grandes; no fim, a etiqueta branca com o perfil.
+COLOUR and TYPE: âmbar profundo, branco, mel; Libre Baskerville + Work Sans (as do rótulo).
+LAYOUT: uma coluna estreita, uma pergunta por tela, barra de progresso no topo.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#120d08);--ink:light-dark(#1d140b,#f3ece2);--mute:light-dark(#5f5246,#bcae9d);
+  --deep:light-dark(#4a2c0e,#2a1a0b);--deep-ink:#f7efe3;--honey:light-dark(#9c5f12,#e3a955);--gold:#e9b96a;
+  --soft:light-dark(#f6efe5,#1c140c);--line:light-dark(#e8dccb,#3a2a1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Libre Baskerville",Georgia,serif;font-weight:400;line-height:1.1;text-wrap:balance;margin:0}
+.logo{font-family:"Libre Baskerville",Georgia,serif;letter-spacing:.18em}
+.kicker{font-style:italic;font-family:"Libre Baskerville",Georgia,serif;color:var(--honey);font-size:17px;margin:0 0 8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--deep);color:var(--deep-ink);padding:14px max(5vw,18px);display:flex;align-items:center;justify-content:space-between;gap:12px}
+header a{color:inherit;text-decoration:none}
+header .logo{font-size:20px}
+header small{opacity:.8;font-size:14px}
+main{max-width:600px;margin:0 auto;padding:clamp(22px,5vw,48px) max(5vw,18px) 60px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 26px;border-radius:999px;background:var(--gold);color:#24160a;font:600 16px "Work Sans",sans-serif;text-decoration:none;border:0;cursor:pointer}
+.btn.dark{background:var(--deep);color:var(--deep-ink)}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn[disabled]{opacity:.4;cursor:default}
+.btn:focus-visible,.opt:focus-visible,.back:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.fade{animation:in .35s ease both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+</style>
+<header><a href="index.html" class="logo">ÂMBAR</a><a href="index.html#encomendar"><small>fazer pedido</small></a></header>
+
+<style>
+.intro{text-align:center;padding-top:10px}
+.intro h1{font-size:clamp(32px,7vw,46px);margin:6px 0 16px}
+.intro p{color:var(--mute);max-width:42ch;margin:0 auto 26px;font-size:17px}
+.intro svg{width:150px;margin:0 auto 18px;display:block}
+.flame{transform-origin:60px 52px;animation:fl 2.2s ease-in-out infinite}
+@keyframes fl{0%,100%{transform:scale(1,1)}40%{transform:scale(.96,1.05) rotate(-2deg)}70%{transform:scale(1.03,.97) rotate(1.5deg)}}
+.facts{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:22px;color:var(--mute);font-size:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.back{background:none;border:0;color:var(--mute);font:500 15px "Work Sans",sans-serif;cursor:pointer;min-height:44px;padding:0 4px}
+.step{color:var(--mute);font-size:14px}
+.bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-bottom:30px}
+.bar i{display:block;height:100%;background:var(--honey);border-radius:9px;transition:width .4s ease}
+.q h2{font-size:clamp(26px,6vw,34px);margin-bottom:8px}
+.hint{color:var(--mute);margin:0 0 20px;font-size:15px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.opt{all:unset;box-sizing:border-box;cursor:pointer;background:#fff;color:#1d140b;border:1px solid #e3d6c3;border-radius:10px;padding:18px 14px;min-height:120px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:6px;
+  box-shadow:0 12px 22px -18px rgba(60,35,10,.55),inset 0 0 0 4px #fff,inset 0 0 0 5px #e7dccb;transition:transform .2s ease,box-shadow .2s ease}
+.opt:hover{transform:translateY(-2px)}
+.opt b{font-family:"Libre Baskerville",serif;font-weight:400;font-style:italic;font-size:18px;line-height:1.2}
+.opt span{font-size:13px;color:#6b5c4d;line-height:1.35}
+.opt[aria-pressed=true]{background:#4a2c0e;color:#f7efe3;border-color:#4a2c0e;box-shadow:inset 0 0 0 4px #4a2c0e,inset 0 0 0 5px #e9b96a}
+.opt[aria-pressed=true] span{color:#e2d6c4}
+.opt.wide{grid-column:1/-1;min-height:64px}
+.next{margin-top:24px;width:100%}
+@media(max-width:380px){.opts{grid-template-columns:minmax(0,1fr)}.opt{min-height:84px}}
+</style>
+<main id="app" aria-live="polite"></main>
+
+<style>
+.res{text-align:center}
+.label{background:#fff;color:#1d140b;border-radius:8px;padding:26px 20px;margin:14px auto 0;max-width:440px;border:1px solid #e3d6c3;
+  box-shadow:0 24px 40px -26px rgba(60,35,10,.7),inset 0 0 0 7px #fff,inset 0 0 0 8px #e7dccb}
+.label .logo{font-size:14px;letter-spacing:.32em}
+.label h1{font-style:italic;font-size:clamp(30px,7vw,40px);margin:10px 0 6px}
+.label small{font-size:11px;letter-spacing:.12em;color:#6b5c4d}
+.res .about{color:var(--mute);max-width:44ch;margin:20px auto 0;font-size:16px}
+.main{background:var(--soft);border-radius:20px;padding:26px clamp(18px,5vw,30px);margin-top:30px;text-align:left}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.main h2{font-size:clamp(26px,6vw,32px);font-style:italic}
+.pct{font-family:"Libre Baskerville",serif;color:var(--honey);font-size:22px;white-space:nowrap}
+.fam{color:var(--honey);font-style:italic;font-family:"Libre Baskerville",serif;font-size:15px}
+.desc{color:var(--mute);margin:10px 0 0}
+.pyr{list-style:none;padding:0;margin:16px 0;border-top:1px solid var(--line)}
+.pyr li{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}
+.pyr b{font-weight:600}
+.note{background:var(--bg);border-radius:12px;padding:12px 14px;color:var(--mute);font-size:14px;margin:14px 0}
+.glass{display:flex;gap:8px;align-items:center;font-size:15px;margin:14px 0 18px}
+.glass b{font-weight:600}
+.more h3{font-size:22px;margin:38px 0 14px;text-align:left}
+.alt{border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:12px;text-align:left}
+.alt h4{margin:0;font:italic 400 20px "Libre Baskerville",serif}
+.meter{height:5px;background:var(--line);border-radius:9px;margin:10px 0;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--honey)}
+.alt p{margin:0 0 10px;color:var(--mute);font-size:15px}
+.alt .glass{margin:6px 0 12px;font-size:14px}
+.alt .btn{min-height:44px;padding:0 18px;font-size:15px}
+.out{color:var(--mute);font-size:14px;margin:6px 0 0;text-align:left}
+.actions{display:grid;gap:12px;margin-top:34px}
+.shot{margin-top:18px;text-align:center}
+.shot img{width:min(260px,70%);border-radius:14px;box-shadow:0 18px 30px -18px rgba(0,0,0,.6)}
+.shot p{color:var(--mute);font-size:14px;margin:10px auto 0;max-width:36ch}
+</style>
+
+<script>
+{
+/* ======== AJUSTE AQUI ========
+   Link do botão "Quero esta": a página de pedidos do site. */
+const PEDIDO_URL='index.html';
+const SITE='ambarvelas.vercel.app/quiz.html';
+const INSTA='@importadoambar';
+
+/* Famílias: g gourmand · f floral · c fresco · a amadeirado
+   s: sensações (a 1ª é a principal) · g: grupos de notas · i: intensidade 1 suave, 2 equilibrada, 3 marcante
+   x: notas que a pessoa pode não curtir e onde estão (t saída, m coração, b fundo)
+   Fragrâncias sem notas cadastradas: família e clima marcados à mão (revisar). */
+const FAM={g:'Gourmand & festivo',f:'Floral',c:'Fresco & cítrico',a:'Amadeirado & âmbar'};
+const E0=[
+ {n:'Âmbar Signature',f:'a',s:['sof','aconchego'],g:['madeira','doce'],i:2,hi:1,d:'A assinatura da casa: âmbar quente, envolvente e sofisticado.'},
+ {n:'Merry Cookie',f:'g',s:['aconchego'],g:['doce'],i:3,hi:1,d:'Caramelo, leite de coco e baunilha, como biscoito saindo do forno.',t:'Anis e cereja',m:'Caramelo, leite de coco e algodão-doce',b:'Baunilha, amêndoa e fava de baunilha',x:{especiaria:'t',acucar:'m'}},
+ {n:'Toast de Minuit',f:'g',s:['sof','aconchego'],g:['doce','citrico'],i:2,d:'Champagne e tangerina com açúcar e baunilha, para o brinde da virada.',t:'Tangerina e champagne',m:'Hibisco, nectarina e groselha preta',b:'Musk, açúcar e baunilha',x:{acucar:'b'}},
+ {n:'Bulles Brut',f:'g',s:['sof'],g:['doce','citrico'],i:2},
+ {n:'Vanille Mystique',f:'g',s:['aconchego','sof'],g:['doce','floral'],i:3,d:'Baunilha envolvida por frutas vermelhas, merengue e um fundo de patchouli.',t:'Frutas vermelhas, mandarina e petitgrain',m:'Lírio, jasmim, ylang ylang e baunilha',b:'Merengue, almíscar, cedro, pimenta rosa e patchouli',x:{patchouli:'b',flores:'m'}},
+ {n:'Flan Vanille',f:'g',s:['aconchego'],g:['doce'],i:3,x:{acucar:'b'}},
+ {n:'Framboise Vanillée',f:'g',s:['aconchego'],g:['doce'],i:2},
+ {n:'Noix Caramélisée',f:'g',s:['aconchego'],g:['doce'],i:3},
+ {n:'Amande Velours',f:'g',s:['aconchego','calma'],g:['doce'],i:2},
+ {n:'Sucre Glacé',f:'g',s:['aconchego'],g:['doce'],i:3,x:{acucar:'b'}},
+ {n:'Pivoine & Abricot',f:'f',s:['calma','sof'],g:['floral','citrico','madeira'],i:2,d:'Peônia rosada e damasco maduro sobre um fundo cremoso de sândalo.',t:'Damasco, mandarina, bergamota, pomelo e rosa',m:'Íris, lichia, peônia rosa e flor de maçã',b:'Musk, sândalo, baunilha e patchouli',x:{patchouli:'b'}},
+ {n:'Reine de la Nuit',f:'f',s:['sof','calma'],g:['floral','madeira'],i:3,d:'A flor que só abre à noite, com jasmim sobre baunilha e fava tonka.',t:'Pera, bergamota e mandarina',m:'Dama-da-noite, jasmim e gerânio',b:'Baunilha, sândalo, patchouli, fava tonka e musk',x:{flores:'m',patchouli:'b'}},
+ {n:'Porcelaine Anglaise',f:'f',s:['calma','frescor'],g:['floral','citrico'],i:1,d:'Pera e cassis com flores brancas e um musk delicado, como uma xícara de chá fina.',t:'Pera, maçã, cassis e bergamota',m:'Tuberosa, jasmim e flor de laranjeira',b:'Musk branco, cedro e baunilha',x:{flores:'m'}},
+ {n:"L'Heure Dorée",f:'f',s:['calma','aconchego'],g:['floral','doce'],i:2,d:'Frutas frescas e flores leves, com a doçura do fim de tarde.',t:'Pera, maçã, cassis e abacaxi',m:'Rosa, frésia e framboesa',b:'Musk, açúcar e sândalo',x:{acucar:'b'}},
+ {n:'Mimosa & Cardamome',f:'f',s:['calma','sof'],g:['floral','madeira'],i:1,d:'Mimosa dourada e cardamomo sobre madeiras macias.',t:'Cardamomo',m:'Íris, jasmim, lírio do vale e mimosa',b:'Musk, sândalo, âmbar cinza e fava tonka',x:{flores:'m'}},
+ {n:'Jardin de Violettes',f:'f',s:['calma'],g:['floral'],i:1},
+ {n:'Pétales & Daim',f:'f',s:['sof','aconchego'],g:['floral','madeira'],i:2,d:'Peônia e rosa sobre camurça macia, cedro e vetiver.',t:'Bergamota e flor de maçã',m:'Rosa, cravo, peônia e jasmim',b:'Musk, cedro, vetiver e camurça',x:{especiaria:'m',flores:'m'}},
+ {n:'Thé de Cinq Heures',f:'f',s:['calma','aconchego'],g:['floral','doce'],i:2,d:'O chá da tarde: frutas vermelhas, flores delicadas e um fundo de caramelo.',t:'Morango e maçã',m:'Rosa, jasmim e violeta',b:'Sândalo, âmbar, caramelo e musk'},
+ {n:'Thé Blanc & Sauge',f:'c',s:['calma','frescor'],g:['citrico','madeira'],i:1,d:'Chá branco e sálvia: limpo, sereno e acolhedor.',t:'Sálvia, bergamota, folhas verdes e cardamomo',m:'Frésia, jasmim, chá branco e noz-moscada',b:'Musk, âmbar e madeira aveludada'},
+ {n:'Bergamote Épicée',f:'c',s:['frescor','aconchego'],g:['citrico'],i:2,d:'Bergamota e limão aquecidos por canela e cravo.',t:'Limão, canela e bergamota',m:'Cravo, jasmim e gerânio',b:'Musk',x:{especiaria:'m'}},
+ {n:'Pamplemousse Rosé',f:'c',s:['frescor'],g:['citrico'],i:2},
+ {n:'Beach Waves',f:'c',s:['frescor','calma'],g:['citrico'],i:1,d:'Notas frescas e amadeiradas, com sensação de paz e leveza.',t:'Flor de lótus e driftwood da Califórnia',m:'Algas e sal marinho',b:'Musk e shore brush'},
+ {n:'Santal Crème',f:'a',s:['sof','calma'],g:['madeira','floral'],i:2,d:'Sândalo cremoso com cardamomo, pimenta preta e um toque de violeta.',t:'Cardamomo e pimenta preta',m:'Íris, violeta e jasmim',b:'Musk, cedro, vetiver, sândalo e patchouli',x:{patchouli:'b'}},
+ {n:'Vétiver Doré',f:'a',s:['aconchego','sof'],g:['madeira','citrico','doce'],i:2,d:'Vetiver terroso adoçado por baunilha dourada e madeira de cashmere.',t:'Limão, pomelo e cardamomo',m:'Chá e madeira de cashmere',b:'Musk, vetiver e baunilha'},
+ {n:"Désert d'Hiver",f:'a',s:['aconchego'],g:['madeira'],i:2},
+ {n:'Séduction Noire',f:'a',s:['sof'],g:['madeira','doce'],i:3},
+ {n:'Amour Fou',f:'f',s:['sof'],g:['floral','doce'],i:3}
+];
+/* A lista vem do painel (Fragrâncias): só entram as que estão no site e não esgotadas.
+   As marcações acima continuam valendo para o cálculo; fragrância nova usa a família dela. */
+let E=E0.slice();
+const PRECO={whisky:50,pote:35};
+const FAMCOD={'Gourmand & festivo':'g','Floral':'f','Fresco & cítrico':'c','Amadeirado & âmbar':'a','Aquáticos':'c'};
+const PADRAO={g:{s:['aconchego'],g:['doce'],i:2},f:{s:['calma'],g:['floral'],i:2},c:{s:['frescor'],g:['citrico'],i:1},a:{s:['sof'],g:['madeira'],i:2}};
+function naoDe(e){if(!e.t)return e.x||{};const x={},L=[['t',e.t],['m',e.m],['b',e.b]];
+  const R={especiaria:/anis|cravo|canela/i,patchouli:/patchouli/i,flores:/jasmim|tuberosa|ylang/i,acucar:/açúcar|algodão-doce|algodão doce/i};
+  for(const k in R){const hit=L.filter(([,v])=>R[k].test(v||'')).map(([w])=>w);if(hit.length)x[k]=hit.includes('b')?'b':hit.includes('m')?'m':'t'}return x}
+function carregar(){
+  const C=window.AMBAR_CONFIG||{};let sb=null;
+  try{if(window.supabase&&C.SUPABASE_URL)sb=window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY,{auth:{persistSession:false}})}catch(e){}
+  if(!sb)return;
+  sb.from('precos').select('recipiente,preco').then(({data})=>{if(data)data.forEach(p=>PRECO[p.recipiente]=+p.preco)});
+  sb.from('fragrancias').select('*').order('ordem').order('nome').then(({data,error})=>{
+    if(error||!data||!data.length)return;
+    E=data.filter(r=>r.ativa!==false&&!r.esgotada).map(r=>{const b=E0.find(e=>e.n===r.nome);const f=b?b.f:(FAMCOD[r.familia]||'a');const d=PADRAO[f];
+      const e={...(b||{n:r.nome,f,s:d.s,g:d.g,i:d.i}),n:r.nome,d:r.descricao||(b&&b.d)||'',t:r.saida||(b&&b.t)||'',m:r.coracao||(b&&b.m)||'',b:r.fundo||(b&&b.b)||'',hi:r.destaque?1:(b&&b.hi)};
+      e.x=naoDe(e);return e});
+    const n=document.getElementById('nFr');if(n)n.textContent=E.length+' fragrâncias';
+  });
+}
+
+const Q=[
+ {k:'sens',q:'Que sensação você quer no ambiente?',o:[['aconchego','Aconchego','Casa quentinha, luz baixa'],['calma','Calma','Desacelerar e respirar fundo'],['frescor','Frescor','Casa limpa, janela aberta'],['sof','Sofisticação','Elegante, como hotel boutique']]},
+ {k:'tipo',q:'Que tipo de perfume você costuma gostar?',o:[['g','Doce','Baunilha, caramelo'],['f','Floral','Flores e frutas'],['c','Fresco','Cítrico, chá, ervas'],['a','Amadeirado','Madeiras e âmbar']]},
+ {k:'gosto',multi:1,q:'Quais notas te atraem?',h:'Pode marcar mais de uma.',o:[['doce','Baunilha e caramelo','e amêndoa'],['floral','Rosa e jasmim','e peônia'],['citrico','Limão e bergamota','chá e ervas'],['madeira','Sândalo e vetiver','e âmbar']]},
+ {k:'nao',multi:1,opt:1,q:'Alguma nota que você não curte?',h:'Pode marcar mais de uma. Ela só pesa contra, não elimina.',o:[['especiaria','Anis, cravo, canela','especiarias'],['patchouli','Patchouli','terroso'],['flores','Flores intensas','jasmim, tuberosa'],['acucar','Doce demais','açúcar, algodão-doce'],['nada','Gosto de tudo','',1]]},
+ {k:'lugar',q:'Onde a vela vai ficar?',o:[['sala','Sala',''],['quarto','Quarto',''],['banho','Banheiro ou lavabo',''],['trab','Escritório ou consultório','']]},
+ {k:'int',q:'Que intensidade você prefere?',o:[['1','Suave','Um perfume discreto'],['2','Equilibrada','Presente na medida'],['3','Marcante','Perfuma a casa toda',1]]},
+ {k:'quem',q:'É para você ou para presente?',o:[['mim','Para mim',''],['pres','Para presente','']]}
+];
+const GRP={g:'doce',f:'floral',c:'citrico',a:'madeira'};
+const LUG={sala:['aconchego','sof'],quarto:['calma','aconchego'],banho:['frescor'],trab:['frescor','calma']};
+const PEN={t:5,m:15,b:25};
+const NAO={especiaria:'anis, cravo ou canela',patchouli:'patchouli',flores:'flores intensas',acucar:'notas bem doces'};
+const PERFIL={
+ a:['Madeira Nobre','Elegante e discreto. Você gosta de um perfume que se percebe aos poucos, com madeiras macias e um fundo quente.'],
+ g:['Doce Lar','Aconchego em forma de perfume. Você gosta de casa quentinha e de notas que lembram algo bom saindo do forno.'],
+ f:['Jardim Secreto','Delicadeza com personalidade. Flores, frutas e um fundo macio deixam o ambiente leve e acolhedor.'],
+ c:['Brisa da Manhã','Casa clara e ar leve. Você gosta de perfumes limpos, que trazem frescor sem pesar.']
+};
+const brl=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.getElementById('app');
+let A={},step=-1,top4=[],shareUrl='';
+
+function score(e){
+  let raw=0,max=0;
+  max+=3; if(e.s[0]===A.sens)raw+=3; else if(e.s.includes(A.sens))raw+=2;
+  max+=4; if(e.f===A.tipo)raw+=4; else if(e.g.includes(GRP[A.tipo]))raw+=1.5;
+  const g=A.gosto||[]; if(g.length){max+=3;raw+=3*g.filter(k=>e.g.includes(k)).length/g.length}
+  max+=1; if(e.s.some(s=>LUG[A.lugar].includes(s)))raw+=1;
+  max+=2; const d=Math.abs(e.i-(+A.int)); raw+=d===0?2:d===1?1:0;
+  let p=50+47*raw/max+(e.hi?1:0), bad=[];
+  for(const k of (A.nao||[])){const w=e.x&&e.x[k];if(w){p-=PEN[w];bad.push([k,w])}}
+  return {e,p:Math.max(35,Math.min(98,Math.round(p))),bad};
+}
+function vidro(r,i){
+  const wood=['aconchego','sof'].includes(A.sens)?[1,0,1,0]:[0,1,0,1];
+  const pres=A.quem==='pres';
+  const rec=i<2||pres&&i<3?'whisky':'pote';
+  return {rec,v:rec==='whisky'?'Copo Whisky':'Recipiente de vidro',preco:PRECO[rec],pav:wood[i]?'pavio de madeira':'pavio de algodão',pv:wood[i]?'madeira':'algodão'};
+}
+function link(r,g){return PEDIDO_URL+'?fragrancia='+encodeURIComponent(r.e.n)+'&vidro='+g.rec+'&pavio='+encodeURIComponent(g.pv)+'#encomendar'}
+
+function intro(){
+  app.innerHTML=`<section class="intro fade">
+   <svg viewBox="0 0 120 130" aria-hidden="true"><ellipse cx="60" cy="122" rx="40" ry="6" fill="#000" opacity=".15"/>
+    <path d="M24 64 L28 116 Q29 121 35 121 L85 121 Q91 121 92 116 L96 64Z" fill="#f3e7d2"/>
+    <path d="M20 50 L25 116 Q26 124 35 124 L85 124 Q94 124 95 116 L100 50Z" fill="#fff" fill-opacity=".1" stroke="#b9a58a" stroke-width="1.5"/>
+    <rect x="58.5" y="50" width="3" height="14" rx="1" fill="#2b2118"/>
+    <path class="flame" d="M60 18 C52 32 51 42 55 49 C57 53 63 53 65 49 C69 42 68 32 60 18z" fill="#f0a83a"/>
+    <rect x="38" y="82" width="44" height="24" rx="2" fill="#fff" stroke="#d8c7ad"/><text x="60" y="97" text-anchor="middle" font-family="Libre Baskerville, serif" font-size="7" letter-spacing="2" fill="#1d140b">ÂMBAR</text></svg>
+   <p class="kicker">quiz olfativo</p>
+   <h1>Qual vela Âmbar combina com você?</h1>
+   <p>Sete perguntas rápidas. No final, você descobre o seu perfil olfativo e as velas que mais têm a ver com você.</p>
+   <button class="btn" id="go">Começar o quiz</button>
+   <div class="facts"><span>7 perguntas</span><span>1 minuto</span><span id="nFr">${E.length} fragrâncias</span></div></section>`;
+  document.getElementById('go').onclick=()=>{A={};step=0;ask()};
+}
+
+function ask(){
+  const q=Q[step],sel=[].concat(A[q.k]||[]);
+  app.innerHTML=`<section class="q fade">
+   <div class="top"><button class="back" id="bk">‹ Voltar</button><span class="step">${step+1} de ${Q.length}</span></div>
+   <div class="bar"><i style="width:${(step+1)/Q.length*100}%"></i></div>
+   <h2>${esc(q.q)}</h2>${q.h?`<p class="hint">${esc(q.h)}</p>`:''}
+   <div class="opts">${q.o.map(([v,l,s,w])=>`<button class="opt${w?' wide':''}" data-v="${v}" aria-pressed="${sel.includes(v)}"><b>${esc(l)}</b>${s?`<span>${esc(s)}</span>`:''}</button>`).join('')}</div>
+   ${q.multi?`<button class="btn dark next" id="nx">${step===Q.length-1?'Ver resultado':'Continuar'}</button>`:''}</section>`;
+  document.getElementById('bk').onclick=()=>{step--;step<0?intro():ask()};
+  const opts=[...app.querySelectorAll('.opt')],nx=document.getElementById('nx');
+  const upd=()=>{if(nx)nx.disabled=!q.opt&&!(A[q.k]||[]).length};upd();
+  opts.forEach(b=>b.onclick=()=>{
+    const v=b.dataset.v;
+    if(!q.multi){A[q.k]=v;opts.forEach(o=>o.setAttribute('aria-pressed',o===b));setTimeout(next,220);return}
+    let cur=A[q.k]||[];
+    if(v==='nada')cur=cur.includes('nada')?[]:['nada'];
+    else{cur=cur.filter(x=>x!=='nada');cur=cur.includes(v)?cur.filter(x=>x!==v):cur.concat(v)}
+    A[q.k]=cur;opts.forEach(o=>o.setAttribute('aria-pressed',cur.includes(o.dataset.v)));upd();
+  });
+  if(nx)nx.onclick=next;
+}
+function next(){step++;if(step<Q.length)ask();else result()}
+
+function result(){
+  if(A.nao)A.nao=A.nao.filter(k=>k!=='nada');
+  const all=E.map(score).sort((a,b)=>b.p-a.p);
+  top4=all.slice(0,4);
+  const out=all.filter(r=>r.bad.length&&r.bad.some(([,w])=>w!=='t')&&E.indexOf(r.e)>-1&&r.p<60).slice(0,3);
+  const r=top4[0],[pn,pd]=PERFIL[r.e.f],g0=vidro(r,0);
+  const warn=r.bad.filter(([,w])=>w==='t').map(([k])=>NAO[k]);
+  app.innerHTML=`<section class="res fade">
+   <p class="kicker">o seu perfil olfativo</p>
+   <div class="label"><div class="logo">ÂMBAR</div><h1>${esc(pn)}</h1><small>PERFIL OLFATIVO</small></div>
+   <p class="about">${esc(pd)}</p>
+   <article class="main">
+    <span class="fam">${esc(FAM[r.e.f])} · a sua vela</span>
+    <div class="row"><h2>${esc(r.e.n)}</h2><span class="pct">${r.p}%</span></div>
+    ${r.e.d?`<p class="desc">${esc(r.e.d)}</p>`:''}
+    ${r.e.t?`<ul class="pyr"><li><b>Saída</b><span>${esc(r.e.t)}</span></li><li><b>Coração</b><span>${esc(r.e.m)}</span></li><li><b>Fundo</b><span>${esc(r.e.b)}</span></li></ul>`:`<p class="note">As notas completas desta fragrância chegam em breve.</p>`}
+    ${warn.length?`<p class="note">Tem um toque de ${esc(warn.join(' e '))} na saída, que some nos primeiros minutos e dá lugar ao coração da fragrância.</p>`:''}
+    <div class="glass">🕯️ <span><b>${esc(g0.v)}</b> com ${esc(g0.pav)} · ${brl(g0.preco)}${A.quem==='pres'?' · ótima para presentear':''}</span></div>
+    <a class="btn dark" href="${esc(link(r,g0))}">Quero esta</a>
+   </article>
+   <div class="more"><h3>Também combinam com você</h3>
+   ${top4.slice(1).map((x,i)=>{const g=vidro(x,i+1);return `<div class="alt"><div class="row"><h4>${esc(x.e.n)}</h4><span class="pct" style="font-size:18px">${x.p}%</span></div>
+     <div class="meter"><i style="width:${x.p}%"></i></div><p>${esc(x.e.d||FAM[x.e.f]+'. Notas em breve.')}</p>
+     <div class="glass">🕯️ <span>${esc(g.v)} com ${esc(g.pav)} · ${brl(g.preco)}</span></div>
+     <a class="btn ghost" href="${esc(link(x,g))}">Quero esta</a></div>`}).join('')}
+   ${out.length?`<p class="out">Ficaram para trás por causa das notas que você não curte: ${out.map(x=>esc(x.e.n)).join(', ')}.</p>`:''}
+   </div>
+   <div class="actions"><button class="btn" id="sh">Compartilhar no Instagram</button><button class="btn ghost" id="again">Refazer o quiz</button></div>
+   <div class="shot" id="shot"></div></section>`;
+  document.getElementById('again').onclick=()=>{A={};step=0;ask()};
+  document.getElementById('sh').onclick=()=>share(pn,r);
+  window.scrollTo(0,0);
+}
+
+function fit(ctx,txt,max,size,font){let s=size;do{ctx.font=font.replace('S',s)}while(ctx.measureText(txt).width>max&&(s-=2)>20);return s}
+async function share(pn,r){
+  try{await document.fonts.ready}catch(e){}
+  const c=document.createElement('canvas');c.width=1080;c.height=1920;const x=c.getContext('2d');
+  x.fillStyle='#4a2c0e';x.fillRect(0,0,1080,1920);
+  const gl=x.createRadialGradient(540,700,0,540,700,900);gl.addColorStop(0,'rgba(255,200,110,.35)');gl.addColorStop(1,'rgba(255,200,110,0)');x.fillStyle=gl;x.fillRect(0,0,1080,1920);
+  x.textAlign='center';x.fillStyle='#f7efe3';x.font='44px "Libre Baskerville", Georgia, serif';
+  try{x.letterSpacing='14px'}catch(e){}x.fillText('ÂMBAR',540,220);try{x.letterSpacing='0px'}catch(e){}
+  x.fillStyle='#e9b96a';x.font='italic 46px "Libre Baskerville", Georgia, serif';x.fillText('o meu perfil olfativo é',540,470);
+  x.fillStyle='#f7efe3';fit(x,pn,920,120,'italic Spx "Libre Baskerville", Georgia, serif');x.fillText(pn,540,610);
+  x.fillStyle='#fff';x.fillRect(150,760,780,440);x.strokeStyle='#d8c7ad';x.lineWidth=3;x.strokeRect(172,782,736,396);
+  x.fillStyle='#1d140b';x.font='38px "Libre Baskerville", Georgia, serif';try{x.letterSpacing='12px'}catch(e){}x.fillText('ÂMBAR',540,880);try{x.letterSpacing='0px'}catch(e){}
+  fit(x,r.e.n,660,72,'italic Spx "Libre Baskerville", Georgia, serif');x.fillText(r.e.n,540,1000);
+  x.fillStyle='#9c5f12';x.font='600 40px "Work Sans", sans-serif';x.fillText(r.p+'% de combinação',540,1100);
+  x.fillStyle='#e2d6c4';x.font='40px "Work Sans", sans-serif';x.fillText('Descubra a sua vela:',540,1500);
+  x.fillStyle='#e9b96a';x.font='600 42px "Work Sans", sans-serif';x.fillText(SITE,540,1570);
+  x.fillStyle='#e2d6c4';x.font='italic 40px "Libre Baskerville", Georgia, serif';x.fillText(INSTA,540,1680);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/png'));
+  const file=new File([blob],'meu-perfil-ambar.png',{type:'image/png'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text:'Descobri o meu perfil olfativo Âmbar: '+pn+'. Faça o seu: https://'+SITE});return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  if(shareUrl)URL.revokeObjectURL(shareUrl);shareUrl=URL.createObjectURL(blob);
+  const s=document.getElementById('shot');
+  s.innerHTML=`<img alt="Imagem do seu perfil para os stories" src="${shareUrl}"><p>Segure a imagem para salvar e poste nos stories marcando ${esc(INSTA)}.</p>`;
+  s.scrollIntoView({behavior:'smooth',block:'center'});
+}
+carregar();
+intro();
+}
+</script>
+</body>
+</html>

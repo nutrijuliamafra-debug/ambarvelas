@@ -191,6 +191,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     <a class="l" href="#fragrancias">Fragrâncias</a>
     <a class="l" href="#cuidados">Cuidados</a>
     <a class="l" href="#empresas">Empresas</a>
+    <a class="l" href="quiz.html">Qual é a sua?</a>
     <a class="btn" href="#encomendar">Fazer pedido</a>
   </nav>
 </header>
@@ -205,6 +206,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
         <a class="btn" href="#encomendar">Fazer meu pedido</a>
         <a class="btn ghost" href="#fragrancias">Conhecer as fragrâncias</a>
       </div>
+      <p style="margin-top:18px;font-size:16px"><a href="quiz.html" style="color:var(--gold)">Não sabe qual escolher? Descubra a sua vela no quiz →</a></p>
       <div class="count"><span><b id="nTotal">25</b>fragrâncias</span><span><b>2</b>tamanhos de vidro</span><span><b>2</b>tipos de pavio</span></div>
     </div>
     <div class="art">
@@ -604,8 +606,19 @@ if(sb){sb.from('fragrancias').select('*').order('ordem').order('nome').then(({da
   E.length=0;data.forEach(r=>E.push({n:r.nome,fam:r.familia||null,d:r.descricao||'',t:r.saida||'',m:r.coracao||'',b:r.fundo||'',hi:r.destaque||'',esg:r.esgotada}));
   document.getElementById('nTotal').textContent=E.length;
   if(cur!=='all'&&!famList().includes(cur))cur='all';
-  drawChips();drawGrid();buildFra();
+  drawChips();drawGrid();buildFra();aplicaQuiz();
 })}
+// vindo do quiz: já deixa a fragrância, o vidro e o pavio escolhidos
+function aplicaQuiz(){
+  const P=new URLSearchParams(location.search),f=P.get('fragrancia');if(!f)return;
+  const v=P.get('vidro'),pv=P.get('pavio');
+  const rv=document.querySelector(`input[name=vidro][value="${v==='pote'?'pote':'whisky'}"]`);if(rv)rv.checked=true;
+  const rp=document.querySelector(`input[name=pavio][value="${pv==='madeira'?'madeira':'algodão'}"]`);if(rp)rp.checked=true;
+  if(E.some(e=>e.n===f&&!e.esg)){fra.value=f;$('oErr').textContent=''}
+  else $('oErr').textContent=`A ${f} está esgotada no momento. Escolha outra fragrância.`;
+  $('encomendar').scrollIntoView();
+}
+aplicaQuiz();
 
 $('of').addEventListener('submit',async ev=>{
   ev.preventDefault();
