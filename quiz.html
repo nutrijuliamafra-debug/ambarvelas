@@ -108,6 +108,10 @@ main{max-width:600px;margin:0 auto;padding:clamp(22px,5vw,48px) max(5vw,18px) 60
 .out{color:var(--mute);font-size:14px;margin:6px 0 0;text-align:left}
 .actions{display:grid;gap:12px;margin-top:34px}
 .shot{margin-top:18px;text-align:center}
+.guide{background:var(--soft);border-radius:16px;padding:16px 18px;margin-top:16px;text-align:left;font-size:15px}
+.guide b{font-weight:600}.guide ol{margin:8px 0 0;padding-left:20px}.guide li{margin:4px 0}
+.guide code{background:var(--bg);border-radius:6px;padding:1px 6px;font:500 14px "Work Sans",sans-serif;overflow-wrap:anywhere}
+.ok{color:var(--honey);font-size:14px;min-height:20px;margin:8px 0 0;text-align:center}
 .shot img{width:min(260px,70%);border-radius:14px;box-shadow:0 18px 30px -18px rgba(0,0,0,.6)}
 .shot p{color:var(--mute);font-size:14px;margin:10px auto 0;max-width:36ch}
 </style>
@@ -286,15 +290,30 @@ function result(){
      <a class="btn ghost" href="${esc(link(x,g))}">Quero esta</a></div>`}).join('')}
    ${out.length?`<p class="out">Ficaram para trás por causa das notas que você não curte: ${out.map(x=>esc(x.e.n)).join(', ')}.</p>`:''}
    </div>
-   <div class="actions"><button class="btn" id="sh">Compartilhar no Instagram</button><button class="btn ghost" id="again">Refazer o quiz</button></div>
+   <div class="actions"><button class="btn" id="sh">Postar nos stories</button>
+    <a class="btn dark" id="wa" href="https://wa.me/?text=${encodeURIComponent(legenda(pn,r))}" target="_blank" rel="noopener">Enviar no WhatsApp</a>
+    <button class="btn ghost" id="cp">Copiar link do quiz</button>
+    <button class="btn ghost" id="again">Refazer o quiz</button></div>
+   <p class="ok" id="okMsg" aria-live="polite"></p>
+   <div class="guide"><b>Para a Âmbar aparecer no seu story:</b><ol>
+    <li>No Instagram, escolha <b>Story</b> (não Reels nem Feed).</li>
+    <li>Toque na figurinha <b>Link</b> e cole <code>https://${esc(SITE)}</code></li>
+    <li>Use a figurinha <b>Menção</b> e escreva <code>${esc(INSTA)}</code></li></ol>
+    <p style="margin:8px 0 0;color:var(--mute);font-size:14px">Ao tocar em "Postar nos stories", o texto com o link e o @ já fica copiado para você colar.</p></div>
    <div class="shot" id="shot"></div></section>`;
   document.getElementById('again').onclick=()=>{A={};step=0;ask()};
+  imgBlob=null;gerarImagem(pn,r).then(b=>imgBlob=b);
   document.getElementById('sh').onclick=()=>share(pn,r);
+  document.getElementById('cp').onclick=()=>copiar('https://'+SITE,'Link do quiz copiado.');
   window.scrollTo(0,0);
 }
 
 function fit(ctx,txt,max,size,font){let s=size;do{ctx.font=font.replace('S',s)}while(ctx.measureText(txt).width>max&&(s-=2)>20);return s}
-async function share(pn,r){
+let imgBlob=null;
+const legenda=(pn,r)=>`Descobri o meu perfil olfativo Âmbar: ${pn} 🕯️ A vela que mais combina comigo é a ${r.e.n}. Faça o seu: https://${SITE} ${INSTA}`;
+function copiar(t,msg){const m=document.getElementById('okMsg');
+  try{navigator.clipboard.writeText(t).then(()=>{if(m)m.textContent=msg},()=>{if(m)m.textContent='Copie: '+t})}catch(e){if(m)m.textContent='Copie: '+t}}
+async function gerarImagem(pn,r){
   try{await document.fonts.ready}catch(e){}
   const c=document.createElement('canvas');c.width=1080;c.height=1920;const x=c.getContext('2d');
   x.fillStyle='#4a2c0e';x.fillRect(0,0,1080,1920);
@@ -307,17 +326,21 @@ async function share(pn,r){
   x.fillStyle='#1d140b';x.font='38px "Libre Baskerville", Georgia, serif';try{x.letterSpacing='12px'}catch(e){}x.fillText('ÂMBAR',540,880);try{x.letterSpacing='0px'}catch(e){}
   fit(x,r.e.n,660,72,'italic Spx "Libre Baskerville", Georgia, serif');x.fillText(r.e.n,540,1000);
   x.fillStyle='#9c5f12';x.font='600 40px "Work Sans", sans-serif';x.fillText(r.p+'% de combinação',540,1100);
-  x.fillStyle='#e2d6c4';x.font='40px "Work Sans", sans-serif';x.fillText('Descubra a sua vela:',540,1500);
-  x.fillStyle='#e9b96a';x.font='600 42px "Work Sans", sans-serif';x.fillText(SITE,540,1570);
-  x.fillStyle='#e2d6c4';x.font='italic 40px "Libre Baskerville", Georgia, serif';x.fillText(INSTA,540,1680);
-  const blob=await new Promise(ok=>c.toBlob(ok,'image/png'));
+  x.fillStyle='#e2d6c4';x.font='40px "Work Sans", sans-serif';x.fillText('Descubra a sua vela:',540,1360);
+  x.fillStyle='#e9b96a';x.font='600 42px "Work Sans", sans-serif';x.fillText(SITE,540,1430);
+  x.fillStyle='#e2d6c4';x.font='italic 52px "Libre Baskerville", Georgia, serif';x.fillText(INSTA,540,1540);
+  return await new Promise(ok=>c.toBlob(ok,'image/png'));
+}
+async function share(pn,r){
+  copiar(legenda(pn,r),'Texto com o link e o @importadoambar copiado. Cole no story.');
+  const blob=imgBlob||await gerarImagem(pn,r);
   const file=new File([blob],'meu-perfil-ambar.png',{type:'image/png'});
   try{
-    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text:'Descobri o meu perfil olfativo Âmbar: '+pn+'. Faça o seu: https://'+SITE});return}
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
   }catch(e){if(e&&e.name==='AbortError')return}
   if(shareUrl)URL.revokeObjectURL(shareUrl);shareUrl=URL.createObjectURL(blob);
   const s=document.getElementById('shot');
-  s.innerHTML=`<img alt="Imagem do seu perfil para os stories" src="${shareUrl}"><p>Segure a imagem para salvar e poste nos stories marcando ${esc(INSTA)}.</p>`;
+  s.innerHTML=`<img alt="Imagem do seu perfil para os stories" src="${shareUrl}"><p>Segure a imagem para salvar e poste nos stories seguindo os passos acima.</p>`;
   s.scrollIntoView({behavior:'smooth',block:'center'});
 }
 carregar();
