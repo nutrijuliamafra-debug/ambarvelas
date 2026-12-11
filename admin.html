@@ -646,13 +646,14 @@ function fichaForm(pr){
 }
 
 /* ================= PRODUÇÃO ================= */
-let simProd=null,simQtd=10,prodModo='pedidos',prodBusca='';
+let simProd=null,simQtd=10,prodModo='lote',prodBusca='';
 function vProducao(){
   if(!D.v2){$('#main').innerHTML=precisaAtualizar();return}
+  if(prodModo==='lote')return vProducaoLote();
   if(prodModo==='pedidos')return vProducaoPedidos();
   vProducaoResumo();
 }
-const prodTabs=()=>`<div class="chips" id="prChips">${[['pedidos','Por pedido'],['resumo','Resumo e compras']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===prodModo}">${l}</button>`).join('')}</div>`;
+const prodTabs=()=>`<div class="chips" id="prChips">${[['lote','Por fragrância'],['pedidos','Por pedido'],['resumo','Resumo e compras']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===prodModo}">${l}</button>`).join('')}</div>`;
 function ligaProdTabs(){$('#prChips').onclick=e=>{const c=e.target.closest('.chip');if(c){prodModo=c.dataset.k;vProducao()}}}
 const g0=v=>nfmt(Math.round(v));
 function quandoTxt(d){if(!d)return 'sem data';const hoje=today();const dias=Math.round((new Date(d+'T12:00')-new Date(hoje+'T12:00'))/864e5);
@@ -698,6 +699,43 @@ function vProducaoPedidos(){
     d.querySelector('[data-ab]').onclick=()=>pedidoDetalhe(p.id);
     box.append(d);
   });
+}
+// tudo o que está em aberto, agrupado por fragrância e por tamanho, para produzir de uma vez
+function vProducaoLote(){
+  const ab=D.pedidos.filter(p=>ABERTOS.includes(p.status)&&!p.baixado);
+  const pedPor=new Map(ab.map(p=>[p.id,p]));
+  const G={},porVidro={};let nVelas=0;
+  D.itensPed.forEach(i=>{const p=pedPor.get(i.pedido_id);if(!p)return;
+    const f=(G[i.fragrancia]=G[i.fragrancia]||{tipos:{},velas:0,cera:0,ess:0,data:null,peds:{},semFicha:false});
+    const k=i.recipiente+'|'+i.pavio;const t=(f.tipos[k]=f.tipos[k]||{rec:i.recipiente,pav:i.pavio,qtd:0,cera:0,ess:0,peso:null,ok:true});
+    const pr=prodDe(i.recipiente,i.pavio);
+    if(pr){const ff=fichaDe(pr.id);const c=ff.filter(x=>x.tipo==='cera').reduce((s,x)=>s+x.qtd,0),e=ff.filter(x=>x.tipo==='essencia').reduce((s,x)=>s+x.qtd,0);
+      t.cera+=c*i.quantidade;t.ess+=e*i.quantidade;t.peso=+pr.peso_total;f.cera+=c*i.quantidade;f.ess+=e*i.quantidade}
+    else{t.ok=false;f.semFicha=true}
+    t.qtd+=i.quantidade;f.velas+=i.quantidade;nVelas+=i.quantidade;
+    const vn=vidroNome(i.recipiente)+' · pavio de '+i.pavio;porVidro[vn]=(porVidro[vn]||0)+i.quantidade;
+    f.peds[p.id]=(f.peds[p.id]||0)+i.quantidade;
+    if(p.data_entrega&&(!f.data||p.data_entrega<f.data))f.data=p.data_entrega;
+  });
+  const L=Object.entries(G).sort((a,b)=>(a[1].data||'9999').localeCompare(b[1].data||'9999')||b[1].velas-a[1].velas);
+  const r1=v=>nfmt(Math.round(v*10)/10);
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}
+  ${L.length?`<div class="panel" style="margin-bottom:18px"><h3>O que produzir agora</h3>
+    <p class="muted" style="margin-top:0;font-size:14px">${nVelas} vela${nVelas==1?'':'s'} de ${L.length} fragrância${L.length==1?'':'s'}, somando ${ab.length} pedido${ab.length==1?'':'s'} em aberto. Faça cada fragrância de uma vez, em todos os tamanhos.</p>
+    <table><tr><th>Vidro</th><th class="n">Velas</th></tr>${Object.entries(porVidro).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n"><b>${v}</b></td></tr>`).join('')}</table></div>
+  <div style="display:grid;gap:18px">${L.map(([n,f])=>`<div class="panel">
+    <div style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:baseline">
+      <h3 style="margin:0">${esc(fragNome(n))}</h3><span class="muted" style="font-size:14px">${f.velas} vela${f.velas==1?'':'s'} · primeira entrega: ${quandoTxt(f.data)}</span></div>
+    <div class="tw" style="border:0;padding:0;margin-top:10px"><table><thead><tr><th>Tamanho</th><th class="n">Qtd</th><th class="n">Cera</th><th class="n">Essência</th></tr></thead><tbody>
+      ${Object.values(f.tipos).sort((a,b)=>(b.peso||0)-(a.peso||0)||a.pav.localeCompare(b.pav)).map(t=>`<tr><td><b>${esc(vidroNome(t.rec))}</b><div class="muted" style="font-size:13px">pavio de ${esc(t.pav)}${t.peso?` · ${g0(t.peso)} g cada`:''}</div></td><td class="n"><b>${t.qtd}</b></td>
+        ${t.ok?`<td class="n">${g0(t.cera)} g</td><td class="n">${r1(t.ess)} g</td>`:`<td colspan="2" style="color:var(--bad)">Sem ficha (cadastre em Custos e preços)</td>`}</tr>`).join('')}
+      <tr><td><b>Derreter de uma vez</b></td><td class="n"><b>${f.velas}</b></td><td class="n"><b>${g0(f.cera)} g</b></td><td class="n"><b>${r1(f.ess)} g</b></td></tr></tbody></table></div>
+    <div style="margin-top:10px;font-size:14px"><span class="muted">Pedidos:</span> ${Object.entries(f.peds).map(([id,q])=>{const p=pedPor.get(+id);return `<button class="chip" style="min-height:32px;padding:0 12px;font-size:13px;margin:3px 2px" data-ped="${id}">#${id} ${esc(p.cliente_nome)} · ${q}</button>`}).join('')}</div>
+  </div>`).join('')}</div>
+  <p class="muted" style="font-size:13px;margin-top:14px">Essência a ${nfmt(D.cfg.essencia_pct*100)}% sobre a cera, ou o % da ficha de cada vela. A baixa no estoque continua acontecendo quando cada pedido é marcado como pronto, em Por pedido.</p>`
+  :'<div class="empty">Nenhum pedido em aberto para produzir.</div>'}`;
+  ligaProdTabs();
+  $('#main').querySelectorAll('[data-ped]').forEach(b=>b.onclick=()=>pedidoDetalhe(+b.dataset.ped));
 }
 function vProducaoResumo(){
   const ativos=D.produtos.filter(p=>p.ativo);
