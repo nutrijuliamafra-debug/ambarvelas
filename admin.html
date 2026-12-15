@@ -303,9 +303,10 @@ function lucroPedido(p){
   const tot=+p.total||0,frete=+p.frete||0,custo=custoPedido(p.id);
   const taxa=D.pags.filter(x=>x.pedido_id===p.id).reduce((s,x)=>s+(+x.taxa||0),0);
   const lucro=tot-frete-custo-taxa,falta=Math.max(0,+p.falta||0),k=tot>0?falta/tot:0;
-  return {p,tot,frete,custo,taxa,lucro,falta,custoR:custo*k,lucroR:lucro*k,outrosR:(frete+taxa)*k};
+  const pago=Math.max(0,Math.min(tot,p.pago!=null?+p.pago:tot-falta)),kp=tot>0?pago/tot:0;
+  return {p,tot,frete,custo,taxa,lucro,falta,custoR:custo*k,lucroR:lucro*k,outrosR:(frete+taxa)*k,pago,custoP:custo*kp,lucroP:lucro*kp,outrosP:(frete+taxa)*kp};
 }
-function somaLucro(L){const z={tot:0,frete:0,custo:0,taxa:0,lucro:0,falta:0,custoR:0,lucroR:0,outrosR:0};L.forEach(r=>{for(const k in z)z[k]+=r[k]});return z}
+function somaLucro(L){const z={tot:0,frete:0,custo:0,taxa:0,lucro:0,falta:0,custoR:0,lucroR:0,outrosR:0,pago:0,custoP:0,lucroP:0,outrosP:0};L.forEach(r=>{for(const k in z)z[k]+=r[k]});return z}
 function finMes(m){
   const rec=D.pags.filter(p=>p.data.startsWith(m));
   const receita=rec.reduce((s,p)=>s+ +p.valor,0);
@@ -1030,6 +1031,11 @@ function vFin(){
   const aReceber=D.pedidos.filter(p=>p.status!=='cancelado'&&+p.falta>0.005);
   const vend=D.pedidos.filter(p=>p.status!=='cancelado'&&(p.criado_em||'').slice(0,7)===fMes).map(lucroPedido).sort((a,b)=>b.p.id-a.p.id);
   const V=somaLucro(vend),R=somaLucro(aReceber.map(lucroPedido));
+  const T=somaLucro(D.pedidos.filter(p=>p.status!=='cancelado').map(lucroPedido));
+  const caixa=(tit,tot,ins,out,luc,cor)=>`<div style="background:var(--soft);border-radius:12px;padding:14px 16px;font-size:15px">
+      <b>${tit} ${brl(tot)}</b>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px"><span>Insumos <b class="num">${brl(ins)}</b></span>${out>0.005?`<span>Taxas e frete <b class="num">${brl(out)}</b></span>`:''}<span>Lucro <b class="num" style="color:var(--ok)">${brl(luc)}</b></span></div>
+      <div style="height:10px;border-radius:9px;overflow:hidden;display:flex;margin-top:10px;background:var(--line)"><i style="width:${tot?ins/tot*100:0}%;background:#c9a77a"></i><i style="width:${tot?out/tot*100:0}%;background:#9c8b78"></i><i style="width:${tot?Math.max(0,luc)/tot*100:0}%;background:${cor}"></i></div></div>`;
   const pct=(a,b)=>b>0?nfmt(Math.round(a/b*100))+'%':'—';
   $('#main').innerHTML=`<div class="ph"><h2>Financeiro</h2><div class="acts"><input type="month" id="fMes" value="${fMes}" style="width:auto"><button class="btn" id="fDesp">+ Despesa</button></div></div>
   <div class="kpis">
@@ -1040,10 +1046,12 @@ function vFin(){
     <div class="kpi"><span>Resultado</span><b class="num ${f.lucro>=0?'pos':'neg'}">${brl(f.lucro)}</b></div>
   </div>
   <div class="panel" style="margin-bottom:22px"><h3>Lucro das vendas</h3>
-    ${R.falta>0.005?`<div style="background:var(--soft);border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:15px">
-      <b>Você tem ${brl(R.falta)} para receber.</b> Desse valor:
-      <div style="display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:8px"><span>Insumos <b class="num">${brl(R.custoR)}</b></span>${R.outrosR>0.005?`<span>Taxas e frete <b class="num">${brl(R.outrosR)}</b></span>`:''}<span>Lucro <b class="num" style="color:var(--ok)">${brl(R.lucroR)}</b></span></div>
-      <div style="height:10px;border-radius:9px;overflow:hidden;display:flex;margin-top:10px;background:var(--line)"><i style="width:${R.falta?R.custoR/R.falta*100:0}%;background:#c9a77a"></i><i style="width:${R.falta?R.outrosR/R.falta*100:0}%;background:#9c8b78"></i><i style="width:${R.falta?Math.max(0,R.lucroR)/R.falta*100:0}%;background:var(--ok)"></i></div></div>`:''}
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Todos os pedidos até hoje (sem os cancelados): vendeu <b>${brl(T.tot)}</b>, com <b style="color:var(--ok)">${brl(T.lucro)}</b> de lucro (${pct(T.lucro,T.tot)}).</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:18px">
+      ${caixa('Já recebi',T.pago,T.custoP,T.outrosP,T.lucroP,'var(--ok)')}
+      ${caixa('Falta receber',R.falta,R.custoR,R.outrosR,R.lucroR,'var(--ok)')}
+    </div>
+    <h4 style="margin:0 0 6px;font-size:16px">Vendas do mês</h4>
     <p class="muted" style="margin:0 0 10px;font-size:14px">Pedidos feitos em ${['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+fMes.slice(5,7)-1]||''} de ${fMes.slice(0,4)} (sem os cancelados): ${vend.length} pedido${vend.length==1?'':'s'}.</p>
     <div class="kpis" style="margin-bottom:12px">
       <div class="kpi"><span>Vendido</span><b class="num">${brl(V.tot)}</b></div>
