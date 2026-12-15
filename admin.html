@@ -298,6 +298,14 @@ const fornOpts=sel=>`<option value="">—</option>`+D.forn.map(f=>`<option value
 
 /* ================= INÍCIO ================= */
 function mesAtual(){return today().slice(0,7)}
+// lucro de cada venda: total − insumos (receita atual) − taxa da maquininha − frete (repasse)
+function lucroPedido(p){
+  const tot=+p.total||0,frete=+p.frete||0,custo=custoPedido(p.id);
+  const taxa=D.pags.filter(x=>x.pedido_id===p.id).reduce((s,x)=>s+(+x.taxa||0),0);
+  const lucro=tot-frete-custo-taxa,falta=Math.max(0,+p.falta||0),k=tot>0?falta/tot:0;
+  return {p,tot,frete,custo,taxa,lucro,falta,custoR:custo*k,lucroR:lucro*k,outrosR:(frete+taxa)*k};
+}
+function somaLucro(L){const z={tot:0,frete:0,custo:0,taxa:0,lucro:0,falta:0,custoR:0,lucroR:0,outrosR:0};L.forEach(r=>{for(const k in z)z[k]+=r[k]});return z}
 function finMes(m){
   const rec=D.pags.filter(p=>p.data.startsWith(m));
   const receita=rec.reduce((s,p)=>s+ +p.valor,0);
@@ -1020,6 +1028,9 @@ function vFin(){
     ...D.desp.filter(x=>x.data.startsWith(fMes)).map(x=>{const fo=D.forn.find(y=>y.id===x.fornecedor_id);return {d:x.data,t:'Despesa',desc:`${x.descricao} · ${x.categoria}${fo?' · '+fo.nome:''}`,v:-x.valor,id:x.id}})
   ].sort((a,b)=>b.d.localeCompare(a.d));
   const aReceber=D.pedidos.filter(p=>p.status!=='cancelado'&&+p.falta>0.005);
+  const vend=D.pedidos.filter(p=>p.status!=='cancelado'&&(p.criado_em||'').slice(0,7)===fMes).map(lucroPedido).sort((a,b)=>b.p.id-a.p.id);
+  const V=somaLucro(vend),R=somaLucro(aReceber.map(lucroPedido));
+  const pct=(a,b)=>b>0?nfmt(Math.round(a/b*100))+'%':'—';
   $('#main').innerHTML=`<div class="ph"><h2>Financeiro</h2><div class="acts"><input type="month" id="fMes" value="${fMes}" style="width:auto"><button class="btn" id="fDesp">+ Despesa</button></div></div>
   <div class="kpis">
     <div class="kpi"><span>Recebido</span><b class="num pos">${brl(f.receita)}</b></div>
@@ -1027,6 +1038,23 @@ function vFin(){
     <div class="kpi"><span>Outras despesas</span><b class="num neg">${brl(f.outras)}</b></div>
     <div class="kpi"><span>Taxas de cartão</span><b class="num neg">${brl(f.taxas)}</b></div>
     <div class="kpi"><span>Resultado</span><b class="num ${f.lucro>=0?'pos':'neg'}">${brl(f.lucro)}</b></div>
+  </div>
+  <div class="panel" style="margin-bottom:22px"><h3>Lucro das vendas</h3>
+    ${R.falta>0.005?`<div style="background:var(--soft);border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:15px">
+      <b>Você tem ${brl(R.falta)} para receber.</b> Desse valor:
+      <div style="display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:8px"><span>Insumos <b class="num">${brl(R.custoR)}</b></span>${R.outrosR>0.005?`<span>Taxas e frete <b class="num">${brl(R.outrosR)}</b></span>`:''}<span>Lucro <b class="num" style="color:var(--ok)">${brl(R.lucroR)}</b></span></div>
+      <div style="height:10px;border-radius:9px;overflow:hidden;display:flex;margin-top:10px;background:var(--line)"><i style="width:${R.falta?R.custoR/R.falta*100:0}%;background:#c9a77a"></i><i style="width:${R.falta?R.outrosR/R.falta*100:0}%;background:#9c8b78"></i><i style="width:${R.falta?Math.max(0,R.lucroR)/R.falta*100:0}%;background:var(--ok)"></i></div></div>`:''}
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Pedidos feitos em ${['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+fMes.slice(5,7)-1]||''} de ${fMes.slice(0,4)} (sem os cancelados): ${vend.length} pedido${vend.length==1?'':'s'}.</p>
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><span>Vendido</span><b class="num">${brl(V.tot)}</b></div>
+      <div class="kpi"><span>Insumos das velas</span><b class="num neg">${brl(V.custo)}</b></div>
+      <div class="kpi"><span>Taxas e frete</span><b class="num neg">${brl(V.taxa+V.frete)}</b></div>
+      <div class="kpi"><span>Lucro das vendas</span><b class="num ${V.lucro>=0?'pos':'neg'}">${brl(V.lucro)}</b><small class="muted">${pct(V.lucro,V.tot)} do vendido</small></div>
+    </div>
+    ${vend.length?`<details><summary style="cursor:pointer;font-weight:600;padding:6px 0">Ver pedido por pedido</summary><div class="tw" style="border:0;padding:0"><table><thead><tr><th>Pedido</th><th class="n">Vendido</th><th class="n">Insumos</th><th class="n">Taxa/frete</th><th class="n">Lucro</th><th class="n">Falta receber</th></tr></thead><tbody>
+      ${vend.map(r=>`<tr><td><a href="#" data-ped="${r.p.id}">#${r.p.id} · ${esc(r.p.cliente_nome)}</a></td><td class="n">${brl(r.tot)}</td><td class="n">${brl(r.custo)}</td><td class="n">${brl(r.taxa+r.frete)}</td><td class="n" style="color:${r.lucro>=0?'var(--ok)':'var(--bad)'}"><b>${brl(r.lucro)}</b></td><td class="n">${r.falta>0.005?brl(r.falta):'—'}</td></tr>`).join('')}
+      </tbody></table></div></details>`:''}
+    <p class="muted" style="font-size:13px;margin:10px 0 0">Insumos = cera, essência, vidro, pavio, adesivo e embalagem de cada vela, com a receita e os preços atuais. O frete cobrado entra como repasse, não como lucro. Mão de obra não entra.</p>
   </div>
   <div class="cols">
     <div class="panel"><h3>Lançamentos do mês</h3>${lanc.length?`<table>${lanc.map(l=>`<tr><td style="white-space:nowrap">${dbr(l.d)}</td><td><span class="pill ${l.v>=0?'p-pago':'p-pendente'}">${l.t}</span> ${esc(l.desc)}</td><td class="n" style="color:${l.v>=0?'var(--ok)':'var(--bad)'}">${brl(l.v)}</td><td>${l.id?`<button class="btn sm ghost" data-dd="${l.id}">Apagar</button>`:''}</td></tr>`).join('')}</table>`:'<div class="empty">Nenhum lançamento neste mês.</div>'}</div>
