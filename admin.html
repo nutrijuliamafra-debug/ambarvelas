@@ -266,14 +266,14 @@ async function start(){
 $('#refresh').onclick=()=>loadAll().then(()=>toast('Atualizado'));
 
 /* ---------------- abas ---------------- */
-const TABS=[['inicio','Início'],['pedidos','Pedidos'],['producao','Produção'],['estoque','Estoque'],['custos','Custos e preços'],['fragrancias','Fragrâncias'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
+const TABS=[['inicio','Início'],['pedidos','Pedidos'],['producao','Produção'],['estoque','Estoque'],['custos','Custos e preços'],['pago','Quanto pago'],['fragrancias','Fragrâncias'],['movs','Entradas e saídas'],['financeiro','Financeiro'],['fornecedores','Fornecedores'],['clientes','Clientes'],['ajustes','Ajustes']];
 let tab=(location.hash||'#inicio').slice(1);if(!TABS.some(t=>t[0]===tab))tab='inicio';
 function drawTabs(){
   const novos=D.pedidos.filter(p=>p.status==='novo').length;
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" data-k="${k}" aria-selected="${k===tab}">${l}${k==='pedidos'&&novos?`<span class="badge">${novos}</span>`:''}</button>`).join('');
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.k;history.replaceState(null,'','#'+tab);drawTabs();render();window.scrollTo(0,0)});
-function render(){({inicio:vInicio,pedidos:vPedidos,producao:vProducao,custos:vCustos,fragrancias:vFrag,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
+function render(){({inicio:vInicio,pedidos:vPedidos,producao:vProducao,custos:vCustos,pago:vPago,fragrancias:vFrag,estoque:vEstoque,movs:vMovs,financeiro:vFin,fornecedores:vForn,clientes:vCli,ajustes:vAjustes})[tab]()}
 
 /* ---------------- modal ---------------- */
 function modal(title,html,actions=[],opts={}){
@@ -596,6 +596,39 @@ function estoquePedidoTxt(p){
 const precisaAtualizar=()=>`<div class="panel"><h3>Falta rodar a atualização do banco</h3><p>Para ver custos, fichas e produção, rode o arquivo <b>atualizacao-custos.sql</b> no Supabase (SQL Editor → Run), como fez com o primeiro.</p></div>`;
 
 /* ================= CUSTOS E PREÇOS ================= */
+// ===== QUANTO PAGO: o preço de cada material hoje e quanto ele pesa em cada vela =====
+let pagoProd=null;
+function vPago(){
+  const prods=D.produtos.filter(p=>p.ativo!==false);
+  if(!prods.length){$('#main').innerHTML='<div class="ph"><h2>Quanto pago</h2></div><div class="empty">Cadastre as velas em Custos e preços.</div>';return}
+  if(!prods.some(p=>p.id===pagoProd))pagoProd=prods[0].id;
+  const pr=prods.find(p=>p.id===pagoProd),fic=fichaDe(pr.id).slice().sort((a,b)=>b.custo-a.custo),tot=fic.reduce((s,c)=>s+c.custo,0);
+  const un=u=>u==='un'?'unidade':u;
+  const fq=c=>c.tipo==='fixo'?`${nfmt(Math.round(c.qtd*100)/100)} ${esc(c.item?c.item.unidade:'')}`:`${nfmt(Math.round(c.qtd*10)/10)} ${esc(c.item?c.item.unidade:'g')}`;
+  const ultima=id=>{const m=D.movs.filter(x=>x.item_id===id&&x.tipo==='entrada'&&+x.valor_total>0).sort((a,b)=>(b.data||'').localeCompare(a.data||''))[0];return m?m.data:null};
+  const usados=new Map();prods.forEach(p=>fichaDe(p.id).forEach(c=>{if(c.item)usados.set(c.item.id,c.item)}));
+  const itens=[...usados.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
+  const preco=it=>it.custo_unit==null?'<span style="color:var(--bad)">sem preço</span>':brl4(it.custo_unit)+' / '+esc(un(it.unidade));
+  const compra=it=>+it.preco_pacote>0&&+it.qtd_pacote>0?`${brl(it.preco_pacote)} por ${nfmt(it.qtd_pacote)} ${esc(it.unidade)}`:'<span class="muted">—</span>';
+  $('#main').innerHTML=`<div class="ph"><h2>Quanto pago</h2></div>
+  <p class="muted" style="margin:-6px 0 16px;font-size:14px">Quanto cada material custa hoje e quanto ele pesa em cada vela, com o último preço que você pagou.</p>
+  <div class="chips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">${prods.map(p=>`<button class="chip" data-pp="${p.id}" aria-pressed="${p.id===pagoProd}" style="${p.id===pagoProd?'background:var(--deep,#4a2c0e);color:#f7efe3;border-color:var(--deep,#4a2c0e)':''}">${esc(p.nome)}</button>`).join('')}</div>
+  <div class="panel" style="margin-bottom:22px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px"><h3 style="margin:0">${esc(pr.nome)}</h3><span style="font-size:15px">Custo por vela <b class="num" style="font-size:20px">${brl(tot)}</b></span></div>
+    <p class="muted" style="margin:4px 0 12px;font-size:13px">${nfmt(pr.peso_total)} g no total · essência a ${nfmt(pctDe(pr)*100)}% sobre a cera</p>
+    <div class="tw" style="border:0;padding:0"><table><thead><tr><th>Material</th><th class="n">Por vela</th><th class="n">Custa</th><th style="width:28%">Peso no custo</th></tr></thead><tbody>
+    ${fic.map(c=>{const pc=tot>0?c.custo/tot*100:0;return `<tr><td><b>${esc(c.item?c.item.nome:'Item apagado')}</b><div class="muted" style="font-size:13px">${c.item?preco(c.item):''}</div></td><td class="n">${fq(c)}</td><td class="n"><b>${c.semCusto?'<span style="color:var(--bad)">?</span>':brl(c.custo)}</b></td>
+      <td><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${pc}%;background:#c9a77a"></i></div><span class="muted" style="font-size:13px;min-width:3em;text-align:right">${nfmt(Math.round(pc))}%</span></div></td></tr>`}).join('')}
+    <tr><td><b>Total</b></td><td></td><td class="n"><b>${brl(tot)}</b></td><td></td></tr></tbody></table></div>
+  </div>
+  <div class="panel"><h3>Preço de cada material hoje</h3>
+    <div class="tw" style="border:0;padding:0"><table><thead><tr><th>Material</th><th>Como compro</th><th class="n">Por unidade</th>${prods.map(p=>`<th class="n" style="font-size:13px">${esc(p.nome)}</th>`).join('')}</tr></thead><tbody>
+    ${itens.map(it=>{const u=ultima(it.id);return `<tr><td><b>${esc(it.nome)}</b>${u?`<div class="muted" style="font-size:13px">última compra ${dbr(u)}</div>`:''}</td><td>${compra(it)}</td><td class="n">${preco(it)}</td>${prods.map(p=>{const c=fichaDe(p.id).filter(x=>x.item&&x.item.id===it.id);const v=c.reduce((s,x)=>s+x.custo,0);return `<td class="n">${c.length?brl(v):'<span class="muted">—</span>'}</td>`}).join('')}</tr>`}).join('')}
+    <tr><td><b>Custo por vela</b></td><td></td><td></td>${prods.map(p=>`<td class="n"><b>${brl(custoProduto(p.id))}</b></td>`).join('')}</tr></tbody></table></div>
+    <p class="muted" style="font-size:13px;margin:10px 0 0">Para mudar um preço, lance a compra em Estoque com o valor pago, ou edite o item em Custos e preços. Tudo aqui se atualiza sozinho.</p>
+  </div>`;
+  $('#main').querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{pagoProd=+b.dataset.pp;vPago()});
+}
 function vCustos(){
   if(!D.v2){$('#main').innerHTML=precisaAtualizar();return}
   const M=D.cfg.margem;
