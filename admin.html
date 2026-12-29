@@ -174,6 +174,10 @@ function toast(t){const d=document.createElement('div');d.className='toast';d.te
 
 const FRAG=['Âmbar Signature','Merry Cookie','Toast de Minuit','Bulles Brut','Vanille Mystique','Flan Vanille','Framboise Vanillée','Noix Caramélisée','Amande Velours','Sucre Glacé','Pivoine & Abricot','Reine de la Nuit','Porcelaine Anglaise',"L'Heure Dorée",'Mimosa & Cardamome','Jardin de Violettes','Pétales & Daim','Thé de Cinq Heures','Thé Blanc & Sauge','Bergamote Épicée','Pamplemousse Rosé','Beach Waves','Santal Crème','Vétiver Doré',"Désert d'Hiver",'Séduction Noire','Amour Fou'];
 const STATUS=['novo','confirmado','em produção','pronto','entregue','cancelado'];
+const TIPOS=[['venda','Venda'],['presente','Presente'],['influenciadora','Influenciadora'],['brinde','Brinde / amostra']];
+const tipoOk=()=>!D.pedidos||!D.pedidos.length||('tipo' in D.pedidos[0]);
+const ehVenda=p=>!p.tipo||p.tipo==='venda';
+const tipoNome=t=>(TIPOS.find(x=>x[0]===t)||['',t])[1];
 const FORMAS=['pix','dinheiro','cartão crédito','cartão débito','transferência','outro'];
 const CATS_ITEM=['insumo','embalagem','vela pronta','outro'];
 const UNIDS=['un','g','kg','ml','l','cx','pct','m'];
@@ -237,18 +241,20 @@ async function loadAll(){
     q(sb.from('precos').select('*').order('preco',{ascending:false}))
   ]);
   const soft=async pr=>{const {data,error}=await pr;if(error){console.warn(error);return null}return data};
-  const [produtos,comps,cfg,frags,origs,fest]=await Promise.all([
+  const [produtos,comps,cfg,frags,origs,fest,vprontas]=await Promise.all([
     soft(sb.from('produtos').select('*').order('id')),
     soft(sb.from('produto_componentes').select('*').order('id')),
     soft(sb.from('config').select('*')),
     soft(sb.from('fragrancias').select('*').order('ordem').order('nome')),
     soft(sb.from('fragrancia_original').select('*')),
-    soft(sb.from('fragrancia_estoque').select('*'))
+    soft(sb.from('fragrancia_estoque').select('*')),
+    soft(sb.from('velas_prontas').select('*').order('fragrancia'))
   ]);
   D={pedidos,itensPed,pags,estoque,movs,forn,desp,cli,precos};
   D.preco=Object.fromEntries(precos.map(p=>[p.recipiente,+p.preco]));
   D.v2=!!produtos;
   D.produtos=produtos||[];D.comps=comps||[];D.frags=frags;D.temOrig=!!origs;
+  D.temVP=!!vprontas;D.vp=vprontas||[];
   D.temFest=!!fest;D.fest={};(fest||[]).forEach(e=>{const f=(frags||[]).find(x=>x.id===e.fragrancia_id);if(f)D.fest[f.nome]={g:+e.gramas,min:+e.minimo}});
   D.orig={};(origs||[]).forEach(o=>{const f=(frags||[]).find(x=>x.id===o.fragrancia_id);if(f)D.orig[f.nome]=o.nome_original});
   D.cfg={essencia_pct:0.15,margem:2.5,...Object.fromEntries((cfg||[]).map(c=>[c.chave,+c.valor]))};
@@ -417,6 +423,7 @@ function pedidoForm(p){
   <div class="row"><label class="f">Entrega<select name="ent">${opts(['retirada','entrega'],p.entrega)}</select></label>
   <label class="f">Para o dia<input type="date" name="dt" value="${esc(p.data_entrega||'')}"></label>
   <label class="f">Status<select name="st">${opts(STATUS,p.status)}</select></label></div>
+  ${tipoOk()?`<label class="f">Tipo do pedido<select name="tipo">${TIPOS.map(([k,l])=>`<option value="${k}"${(p.tipo||'venda')===k?' selected':''}>${l}</option>`).join('')}</select><small class="muted">Presente, influenciadora e brinde ficam com total R$ 0, não entram em "mais vendidas" nem no lucro das vendas. O custo aparece separado no Financeiro.</small></label>`:''}
   <label class="f">Endereço<input name="end" value="${esc(p.endereco||'')}"></label>
   <div class="row"><label class="f">Desconto (R$)<input name="desc" inputmode="decimal" value="${String(+p.desconto||'').replace('.',',')}"></label>
   <label class="f">Frete (R$)<input name="frete" inputmode="decimal" value="${String(+p.frete||'').replace('.',',')}"></label></div>
@@ -434,6 +441,7 @@ function pedidoForm(p){
     const ex=D.cli.find(c=>c.contato_tipo===g('ctt')&&c.contato===ct);
     if(ex)cliente_id=ex.id;else if(ct!=='—'){const c=await q(sb.from('clientes').insert({nome:g('nome'),contato_tipo:g('ctt'),contato:ct}).select().single());cliente_id=c.id}
     const row={cliente_id,cliente_nome:g('nome'),contato_tipo:g('ctt'),contato:ct,entrega:g('ent'),endereco:g('end')||null,data_entrega:g('dt')||null,status:g('st'),obs:g('obs')||null,desconto:desc,frete:fr,subtotal:sub,total:Math.max(0,sub-desc+fr)};
+    if(tipoOk()){row.tipo=g('tipo')||'venda';if(row.tipo!=='venda')row.total=0}
     let id=p.id;
     const antes={};if(edit&&prontasOk())D.itensPed.filter(i=>i.pedido_id===id).forEach(i=>{const k=i.fragrancia+'|'+i.recipiente+'|'+i.pavio;antes[k]=(antes[k]||0)+fe(i)});
     if(edit){await q(sb.from('pedidos').update(row).eq('id',id));await q(sb.from('pedido_itens').delete().eq('pedido_id',id))}
@@ -456,11 +464,11 @@ function pedidoDetalhe(id){
   const its=D.itensPed.filter(i=>i.pedido_id===id),pg=D.pags.filter(x=>x.pedido_id===id);
   const html=`
   <div class="ct"><b>${esc(p.cliente_nome)}</b> · ${contatoLink(p.contato_tipo,p.contato)} <span class="muted">(${esc(p.contato_tipo)})</span><br>
-  <span class="muted">Feito em ${dbr(ymd(p.criado_em))} pelo ${p.origem==='site'?'site':'painel'} · ${p.entrega==='entrega'?'Entrega'+(p.endereco?': '+esc(p.endereco):''):'Retirada'}${p.data_entrega?' · para '+dbr(p.data_entrega):''}</span>
+  <span class="muted">Feito em ${dbr(ymd(p.criado_em))} pelo ${p.origem==='site'?'site':'painel'} · ${p.entrega==='entrega'?'Entrega'+(p.endereco?': '+esc(p.endereco):''):'Retirada'}${p.data_entrega?' · para '+dbr(p.data_entrega):''}${!ehVenda(p)?` · <b>🎁 ${esc(tipoNome(p.tipo))}</b>`:''}</span>
   ${p.obs?`<p style="margin:8px 0 0;background:var(--soft);padding:10px 12px;border-radius:10px">${esc(p.obs)}</p>`:''}</div>
   <div class="row"><label class="f">Status<select id="dSt">${opts(STATUS,p.status)}</select></label>
   <label class="f">Para o dia<input type="date" id="dDt" value="${esc(p.data_entrega||'')}"></label></div>
-  <div class="sec"><h4>Velas</h4><div class="lines">${its.map(i=>`<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}${prontasOk()&&fe(i)>0?` · <b style="color:${fe(i)>=i.quantidade?'var(--ok)':'inherit'}">${fe(i)>=i.quantidade?'✓ pronta'+(i.quantidade>1?'s':''):fe(i)+' de '+i.quantidade+' prontas'}</b>`:''}</div></div><span class="num">${brl(i.preco_unit*i.quantidade)}</span></div>`).join('')}</div>
+  <div class="sec"><h4>Velas</h4><div class="lines">${its.map(i=>`<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(fragNome(i.fragrancia))}</b><div class="muted" style="font-size:13px">${i.quantidade} × ${esc(vidroNome(i.recipiente))} · pavio de ${esc(i.pavio)}${prontasOk()&&fe(i)>0?` · <b style="color:${fe(i)>=i.quantidade?'var(--ok)':'inherit'}">${(+i.do_estoque>0?'📦 '+i.do_estoque+' do estoque · ':'')+(fe(i)>=i.quantidade?'✓ pronta'+(i.quantidade>1?'s':''):fe(i)+' de '+i.quantidade+' prontas')}</b>`:''}</div></div><span class="num">${brl(i.preco_unit*i.quantidade)}</span></div>`).join('')}</div>
   <div class="sum"><span class="muted">Velas ${brl(p.subtotal)}${+p.desconto?` − desconto ${brl(p.desconto)}`:''}${+p.frete?` + frete ${brl(p.frete)}`:''}</span><b>Total ${brl(p.total)}</b></div>
   ${D.v2?(()=>{const c=custoPedido(id);const st=estoquePedidoTxt(p);return `<div class="sum"><span class="muted">Custo das velas ${brl(c)} · lucro estimado <b style="font-size:15px;color:${p.total-c>=0?'var(--ok)':'var(--bad)'}">${brl(p.total-c)}</b></span></div><p class="muted" style="margin:0;font-size:13px">${st}</p>`})():''}</div>
   <div class="sec"><h4>Pagamentos <span class="pill p-${pgSt(p)||'pendente'}">${pgSt(p)||'—'}</span></h4>
@@ -556,11 +564,12 @@ const falta=i=>i.quantidade-fe(i);
 const resumoProntas=id=>{const its=D.itensPed.filter(i=>i.pedido_id===id);return {f:its.reduce((s,i)=>s+fe(i),0),n:its.reduce((s,i)=>s+i.quantidade,0)}};
 const avisoProntas=()=>prontasOk()?'':`<div class="panel" style="margin-bottom:18px;border-color:var(--bad)"><b>Falta uma atualização no banco para marcar as velas prontas.</b><p class="muted" style="margin:6px 0 0;font-size:14px">Rode no Supabase (SQL Editor) o código "velas-prontas.sql" e depois toque em Atualizar.</p></div>`;
 function ctrlProntas(i){if(!prontasOk())return '';const f=fe(i),q=i.quantidade;let h='';
-  for(let k=0;k<q;k++)h+=`<label class="ck"><input type="checkbox" data-pr="${i.id}"${k<f?' checked':''}> ${q>1?(k+1)+'ª vela pronta':'Pronta'}</label>`;
+  const de=Math.min(+i.do_estoque||0,q);
+  for(let k=0;k<q;k++)h+=k<de?`<label class="ck" title="Esta vela saiu do estoque de velas prontas"><input type="checkbox" checked disabled> 📦 do estoque</label>`:`<label class="ck"><input type="checkbox" data-pr="${i.id}"${k<f?' checked':''}> ${q>1?(k+1)+'ª vela pronta':'Pronta'}</label>`;
   return `<div>${h}</div>`}
 function ligaProntas(root){root.querySelectorAll('[data-pr]').forEach(cb=>cb.onchange=async()=>{
   const id=+cb.dataset.pr;const i=D.itensPed.find(x=>x.id===id);if(!i)return;
-  const box=[...root.querySelectorAll(`[data-pr="${id}"]`)];const n=box.filter(x=>x.checked).length;box.forEach(x=>x.disabled=true);
+  const box=[...root.querySelectorAll(`[data-pr="${id}"]`)];const n=box.filter(x=>x.checked).length+Math.min(+i.do_estoque||0,i.quantidade);box.forEach(x=>x.disabled=true);
   const y=scrollY;
   try{await q(sb.rpc('marcar_prontas',{p_item:id,p_feitas:n}))}catch(e){await loadAll();scrollTo(0,y);return}
   const nome=fragNome(i.fragrancia)+' · '+vidroNome(i.recipiente);
@@ -721,10 +730,12 @@ let simProd=null,simQtd=10,prodModo='lote',prodBusca='';
 function vProducao(){
   if(!D.v2){$('#main').innerHTML=precisaAtualizar();return}
   if(prodModo==='lote')return vProducaoLote();
+  if(prodModo==='compras')return vListaCompras();
+  if(prodModo==='estoque')return vVelasProntas();
   if(prodModo==='pedidos')return vProducaoPedidos();
   vProducaoResumo();
 }
-const prodTabs=()=>`<div class="chips" id="prChips">${[['lote','Por fragrância'],['pedidos','Por pedido'],['resumo','Resumo e compras']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===prodModo}">${l}</button>`).join('')}</div>`;
+const prodTabs=()=>`<div class="chips" id="prChips">${[['lote','Por fragrância'],['pedidos','Por pedido'],['estoque','Velas prontas'],['compras','Lista de compras'],['resumo','Resumo e compras']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===prodModo}">${l}</button>`).join('')}</div>`;
 function ligaProdTabs(){$('#prChips').onclick=e=>{const c=e.target.closest('.chip');if(c){prodModo=c.dataset.k;vProducao()}}}
 const g0=v=>nfmt(Math.round(v));
 function quandoTxt(d){if(!d)return 'sem data';const hoje=today();const dias=Math.round((new Date(d+'T12:00')-new Date(hoje+'T12:00'))/864e5);
@@ -811,6 +822,77 @@ function vProducaoLote(){
   $('#main').querySelectorAll('[data-ped]').forEach(b=>b.onclick=()=>pedidoDetalhe(+b.dataset.ped));
   ligaProntas($('#main'));
 }
+// ===== VELAS PRONTAS EM ESTOQUE =====
+function vVelasProntas(){
+  const head=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}`;
+  if(!D.temVP){$('#main').innerHTML=head+`<div class="panel" style="border-color:var(--bad)"><b>Falta uma atualização no banco.</b><p class="muted" style="margin:6px 0 0;font-size:14px">Rode no Supabase (SQL Editor) o código "velas-em-estoque.sql" e depois toque em Atualizar.</p></div>`;ligaProdTabs();return}
+  const k=(f,r,p)=>f+'|'+r+'|'+p,est={};D.vp.forEach(v=>est[k(v.fragrancia,v.recipiente,v.pavio)]=+v.quantidade);
+  const prods=D.produtos.filter(p=>p.ativo!==false);
+  const desde=new Date(today()+'T12:00');desde.setDate(desde.getDate()-60);const d0=desde.toISOString().slice(0,10);
+  const vend={};D.pedidos.filter(p=>p.status!=='cancelado'&&ehVenda(p)&&ymd(p.criado_em)>=d0).forEach(p=>D.itensPed.filter(i=>i.pedido_id===p.id).forEach(i=>{const kk=k(i.fragrancia,i.recipiente,i.pavio);vend[kk]=(vend[kk]||0)+i.quantidade}));
+  const essU=(r,pv)=>{const pr=prodDe(r,pv);return pr?fichaDe(pr.id).filter(c=>c.tipo==='essencia').reduce((s,c)=>s+c.qtd,0):0};
+  const sug=Object.entries(vend).map(([kk,n])=>{const [f,r,pv]=kk.split('|');const mes=n/2,alvo=Math.max(1,Math.ceil(mes/2)),tem=est[kk]||0,faz=alvo-tem;
+    const precE=essU(r,pv)*Math.max(0,faz),temE=D.fest&&D.fest[f]?D.fest[f].g:null;return {f,r,pv,mes,alvo,tem,faz,precE,temE}}).filter(x=>x.faz>0).sort((a,b)=>b.mes-a.mes).slice(0,12);
+  const lista=D.vp.filter(v=>+v.quantidade>0).sort((a,b)=>a.fragrancia.localeCompare(b.fragrancia,'pt'));
+  const tot=lista.reduce((s,v)=>s+ +v.quantidade,0);
+  const nomeVela=(r,pv)=>`${esc(vidroNome(r))} · pavio de ${esc(pv)}`;
+  const frs=(D.frags||[]).filter(f=>f.ativa!==false).map(f=>f.nome);
+  $('#main').innerHTML=head+`
+  <div class="panel" style="margin-bottom:18px"><h3>Velas prontas em estoque · ${tot}</h3>
+  <p class="muted" style="margin-top:0;font-size:14px">Quando chega um pedido com a mesma fragrância, vidro e pavio, o painel usa essas velas sozinho e marca como prontas no pedido. Se o pedido for cancelado ou a vela sair do pedido, ela volta para cá.</p>
+  ${lista.length?`<table>${lista.map(v=>`<tr><td><b>${esc(fragNome(v.fragrancia))}</b><div class="muted" style="font-size:13px">${nomeVela(v.recipiente,v.pavio)}</div></td><td class="n"><b style="font-size:18px">${v.quantidade}</b></td><td class="n" style="white-space:nowrap"><button class="btn sm dark" data-prod="${esc(k(v.fragrancia,v.recipiente,v.pavio))}">+ Produzi</button> <button class="btn sm ghost" data-aj="${esc(k(v.fragrancia,v.recipiente,v.pavio))}">Ajustar</button></td></tr>`).join('')}</table>`:'<div class="empty">Nenhuma vela pronta em estoque.</div>'}
+  <button class="btn" id="vpNova" style="margin-top:12px">+ Registrar produção para o estoque</button>
+  <button class="btn ghost" id="vpConta" style="margin-top:12px">Contar velas que já tenho</button></div>
+  <div class="panel"><h3>Sugestão para fazer de estoque</h3>
+  <p class="muted" style="margin-top:0;font-size:14px">Pelas vendas dos últimos 60 dias (sem presentes e influenciadoras): ter pronto o equivalente a cerca de 2 semanas de venda de cada vela.</p>
+  ${sug.length?`<div class="tw" style="border:0;padding:0"><table><thead><tr><th>Vela</th><th class="n hide-sm">Vende/mês</th><th class="n">Tenho</th><th class="n">Fazer</th><th></th></tr></thead><tbody>${sug.map(x=>`<tr><td><b>${esc(fragNome(x.f))}</b><div class="muted" style="font-size:13px">${nomeVela(x.r,x.pv)}</div>${x.temE!=null&&x.temE<x.precE?`<div style="color:var(--bad);font-size:13px">essência: tem ${nfmt(Math.round(x.temE))} g, precisa ${nfmt(Math.round(x.precE))} g</div>`:''}</td><td class="n hide-sm">${nfmt(Math.round(x.mes*10)/10)}</td><td class="n">${x.tem}</td><td class="n"><b>${x.faz}</b></td><td class="n"><button class="btn sm dark" data-prod="${esc(k(x.f,x.r,x.pv))}" data-q="${x.faz}">Produzi</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem sugestão agora: ainda não tem vendas suficientes nos últimos 60 dias, ou o estoque já cobre.</div>'}</div>`;
+  ligaProdTabs();
+  const form=(tit,pre,ajuste)=>{const [f0,r0,p0]=(pre||'||').split('|');const q0=ajuste?(est[pre]||0):'';
+    const prOpts=prods.map(p=>`<option value="${esc(p.recipiente+'|'+p.pavio)}"${p.recipiente===r0&&p.pavio===p0?' selected':''}>${esc(p.nome)}</option>`).join('');
+    modal(tit,`<label class="f">Fragrância<select id="vpF">${[...new Set([...frs,f0].filter(Boolean))].map(n=>`<option${n===f0?' selected':''}>${esc(n)}</option>`).join('')}</select></label>
+    <label class="f">Vela<select id="vpP">${prOpts}</select></label>
+    <label class="f">${ajuste?'Quantas tenho prontas agora':'Quantas fiz'}<input id="vpQ" inputmode="numeric" value="${q0}"></label>
+    <p class="muted" style="margin:0;font-size:13px">${ajuste?'Só muda a contagem de velas prontas. Não mexe nos materiais (use para a primeira contagem ou vela quebrada).':'Dá baixa na cera, na essência, no vidro e nos outros materiais dessas velas, e coloca elas no estoque de velas prontas. Se algum pedido em aberto estiver esperando essa vela, ela já vai para ele.'}</p>`,
+    [{t:'Cancelar',c:'ghost',fn:()=>{}},{t:ajuste?'Salvar contagem':'Registrar',c:'dark',fn:async ov=>{
+      const f=ov.querySelector('#vpF').value,[r,pv]=ov.querySelector('#vpP').value.split('|'),qq=parseInt(ov.querySelector('#vpQ').value,10);
+      if(!(qq>=(ajuste?0:1))){toast('Escreva a quantidade');return false}
+      await q(sb.rpc(ajuste?'ajustar_estoque_velas':'produzir_estoque',{p_frag:f,p_rec:r,p_pav:pv,p_qtd:qq}));toast(ajuste?'Contagem salva':'Produção registrada');await loadAll()}}]);
+    const qi=document.getElementById('vpQ');if(qi&&pre&&!ajuste){const b=$('#main').querySelector(`[data-prod="${CSS.escape(pre)}"][data-q]`);if(b)qi.value=b.dataset.q}};
+  $('#main').querySelectorAll('[data-prod]').forEach(b=>b.onclick=()=>{form('Registrar produção para o estoque',b.dataset.prod,false);const qi=document.getElementById('vpQ');if(qi&&b.dataset.q)qi.value=b.dataset.q});
+  $('#main').querySelectorAll('[data-aj]').forEach(b=>b.onclick=()=>form('Ajustar velas prontas',b.dataset.aj,true));
+  $('#vpNova').onclick=()=>form('Registrar produção para o estoque',null,false);
+  $('#vpConta').onclick=()=>form('Contar velas que já tenho',null,true);
+}
+// ===== LISTA DE COMPRAS DE ESSÊNCIAS =====
+const FRASCO_G=100;
+function vListaCompras(){
+  const r1=v=>nfmt(Math.round(v*10)/10);
+  if(!D.temFest){$('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}<div class="empty">Lance quanto você tem de cada essência em Fragrâncias → Estoque das essências para ver a lista de compras.</div>`;ligaProdTabs();return}
+  const need=essPorFrag();
+  const desde=new Date(today()+'T12:00');desde.setDate(desde.getDate()-60);const d0=desde.toISOString().slice(0,10);
+  const usoP={};D.pedidos.filter(p=>p.status!=='cancelado'&&ymd(p.criado_em)>=d0).forEach(p=>D.itensPed.filter(i=>i.pedido_id===p.id).forEach(i=>{const pr=prodDe(i.recipiente,i.pavio);if(!pr)return;
+    const e=fichaDe(pr.id).filter(c=>c.tipo==='essencia').reduce((s,c)=>s+c.qtd,0)*i.quantidade;usoP[i.fragrancia]=(usoP[i.fragrancia]||0)+e}));
+  const nomes=new Set([...(D.frags||[]).filter(f=>f.ativa!==false).map(f=>f.nome),...Object.keys(need),...Object.keys(D.fest)]);
+  const L=[...nomes].map(n=>{const e=D.fest[n];const tem=e?e.g:null,min=e?e.min:0,prec=need[n]?need[n].g:0,mes=(usoP[n]||0)/2;
+    const sobra=(tem||0)-prec,dur=mes>0?sobra/mes:Infinity;
+    let st,ord;if(sobra<-0.05){st='Comprar já';ord=0}else if(tem==null){st='Sem estoque lançado';ord=3}else if(dur<1||(min>0&&sobra<min)){st='Comprar em breve';ord=1}else{st='Ok';ord=2}
+    const alvo=prec+mes*1.5+(min||0)-(tem||0);const fr=ord<=1?Math.max(1,Math.ceil(alvo/FRASCO_G)):0;
+    return {n,tem,prec,mes,sobra,dur,st,ord,fr}}).sort((a,b)=>a.ord-b.ord||a.dur-b.dur||a.n.localeCompare(b.n,'pt'));
+  const comprar=L.filter(x=>x.fr>0),cor={0:'var(--bad)',1:'#9c5f12',2:'var(--ok)',3:'var(--mute,#888)'};
+  const txt='Lista de compras Âmbar — essências\n'+comprar.map(x=>`• ${D.orig&&D.orig[x.n]?D.orig[x.n]:x.n}: ${x.fr} frasco${x.fr>1?'s':''} de ${FRASCO_G} g`).join('\n');
+  $('#main').innerHTML=`<div class="ph"><h2>Produção</h2></div>${prodTabs()}
+  <div class="panel" style="margin-bottom:18px"><h3>O que comprar</h3>
+  ${comprar.length?`<p class="muted" style="margin-top:0;font-size:14px">${comprar.length} essência${comprar.length>1?'s':''} para comprar, em frascos de ${FRASCO_G} g. A sugestão cobre os pedidos em aberto e cerca de 1 mês e meio de uso, pelo ritmo dos últimos 60 dias.</p>
+  <table>${comprar.map(x=>`<tr><td><b>${esc(fragNome(x.n))}</b>${D.orig&&D.orig[x.n]?`<div class="muted" style="font-size:13px">na fornecedora: ${esc(D.orig[x.n])}</div>`:''}</td><td><span style="color:${cor[x.ord]};font-weight:600;font-size:14px">${x.st}</span></td><td class="n"><b>${x.fr} frasco${x.fr>1?'s':''}</b></td></tr>`).join('')}</table>
+  <button class="btn sm dark" id="lcCopy" style="margin-top:12px">Copiar lista para mandar à fornecedora</button>`:'<p style="margin:0;color:var(--ok)"><b>✓ Nenhuma essência precisa ser comprada agora.</b></p>'}</div>
+  <div class="panel"><h3>Todas as essências</h3>
+  <div class="tw" style="border:0;padding:0"><table><thead><tr><th>Fragrância</th><th class="n">Tenho</th><th class="n">Pedidos abertos</th><th class="n hide-sm">Uso por mês</th><th class="n">Dura</th><th>Situação</th></tr></thead><tbody>
+  ${L.map(x=>`<tr><td><b>${esc(fragNome(x.n))}</b></td><td class="n">${x.tem==null?'—':r1(x.tem)+' g'}</td><td class="n">${x.prec?r1(x.prec)+' g':'—'}</td><td class="n hide-sm">${x.mes?r1(x.mes)+' g':'—'}</td><td class="n">${x.sobra<-0.05?'<b style="color:var(--bad)">falta '+r1(-x.sobra)+' g</b>':x.dur===Infinity?'—':x.dur<1?Math.max(1,Math.round(x.dur*30))+' dias':nfmt(Math.round(x.dur*10)/10)+' meses'}</td><td><span style="color:${cor[x.ord]};font-size:13px;font-weight:600">${x.st}</span></td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="muted" style="font-size:13px;margin:10px 0 0">"Uso por mês" conta todas as velas dos últimos 60 dias, inclusive presentes e influenciadoras, porque elas também gastam essência. Para mudar o estoque, use "Atualizar quanto tenho de cada essência" em Resumo e compras.</p></div>`;
+  ligaProdTabs();
+  const b=document.getElementById('lcCopy');if(b)b.onclick=()=>{try{navigator.clipboard.writeText(txt).then(()=>toast('Lista copiada'),()=>toast('Não consegui copiar'))}catch(e){toast('Não consegui copiar')}};
+}
 function vProducaoResumo(){
   const ativos=D.produtos.filter(p=>p.ativo);
   if(simProd==null&&ativos.length)simProd=ativos[0].id;
@@ -862,7 +944,10 @@ function ligaFrTabs(){$('#frModo').onclick=e=>{const c=e.target.closest('.chip')
 const nomeMes=m=>{const [a,b]=m.split('-');return ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+b-1]+' de '+a};
 function vRanking(){
   if(rkMes===null)rkMes=mesAtual();
-  const ok=D.pedidos.filter(p=>p.status!=='cancelado'&&(rkMes==='tudo'||ymd(p.criado_em).startsWith(rkMes)));
+  const noPer=D.pedidos.filter(p=>p.status!=='cancelado'&&(rkMes==='tudo'||ymd(p.criado_em).startsWith(rkMes)));
+  const ok=noPer.filter(ehVenda),gr=noPer.filter(p=>!ehVenda(p));
+  const gIds=new Set(gr.map(p=>p.id)),gm={};D.itensPed.filter(i=>gIds.has(i.pedido_id)).forEach(i=>{const p=gr.find(x=>x.id===i.pedido_id);const r=(gm[i.fragrancia]=gm[i.fragrancia]||{velas:0,tipos:{}});r.velas+=i.quantidade;r.tipos[p.tipo]=(r.tipos[p.tipo]||0)+i.quantidade});
+  const GL=Object.entries(gm).sort((a,b)=>b[1].velas-a[1].velas),gTot=GL.reduce((s,[,r])=>s+r.velas,0);
   const ids=new Set(ok.map(p=>p.id));
   const m={};D.itensPed.filter(i=>ids.has(i.pedido_id)).forEach(i=>{const r=(m[i.fragrancia]=m[i.fragrancia]||{velas:0,ped:new Set(),whisky:0,pote:0,outro:0,valor:0});
     r.velas+=i.quantidade;r.ped.add(i.pedido_id);if(i.recipiente==='whisky')r.whisky+=i.quantidade;else if(i.recipiente==='pote')r.pote+=i.quantidade;else r.outro+=i.quantidade;r.valor+=i.quantidade*+i.preco_unit});
@@ -889,6 +974,7 @@ function vRanking(){
       <td class="n">${r.ped.size}</td><td class="n hide-sm">${r.whisky||'—'}</td><td class="n hide-sm">${r.pote||'—'}</td><td class="n">${brl(r.valor)}</td><td class="n hide-sm">${tot?nfmt(Math.round(r.velas/tot*1000)/10):0}%</td></tr>`).join('')}
     </tbody></table></div>`:'<div class="empty">Nenhuma vela vendida neste período.</div>'}</div>
     ${porMes.length?`<div class="panel"><h3>Velas por mês</h3><table>${porMes.map(x=>`<tr style="cursor:pointer" data-mm="${x.mm}"><td>${nomeMes(x.mm)}</td><td><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div style="height:10px;border-radius:5px;background:var(--honey);width:${Math.max(4,x.v/maxM*140)}px"></div><b>${x.v}</b></div></td></tr>`).join('')}</table><p class="muted" style="font-size:13px;margin:8px 0 0">Toque num mês para ver o ranking dele.</p></div>`:''}
+    ${GL.length?`<div class="panel"><h3>Velas sem custo (${gTot})</h3><p class="muted" style="margin-top:0;font-size:13px">Presentes, influenciadoras e brindes: você escolheu a fragrância, então não contam no ranking de vendas.</p><table>${GL.map(([n,r])=>`<tr><td><b>${esc(fragNome(n))}</b><div class="muted" style="font-size:13px">${Object.entries(r.tipos).map(([t,q])=>esc(tipoNome(t))+': '+q).join(' · ')}</div></td><td class="n"><b>${r.velas}</b></td></tr>`).join('')}</table></div>`:''}
     ${paradas.length?`<div class="panel"><h3>Sem vendas ${rkMes==='tudo'?'até agora':'neste mês'} (${paradas.length})</h3><p class="muted" style="margin-top:0;font-size:13px">Fragrâncias que estão no site e ninguém pediu. Boas candidatas a divulgar ou a sair do catálogo.</p><div style="display:flex;flex-wrap:wrap;gap:6px">${paradas.map(f=>`<span class="pill p-site" style="font-size:13px;padding:3px 10px">${esc(fragNome(f.nome))}</span>`).join('')}</div></div>`:''}
   </div>
   <p class="muted" style="font-size:13px;margin-top:12px">Conta todos os pedidos que não foram cancelados, pela data em que o pedido foi feito. "Valor" é o preço das velas, sem desconto e sem frete.</p>`;
@@ -1061,10 +1147,12 @@ function vFin(){
     ...D.movs.filter(m=>m.tipo==='entrada'&&m.valor_total&&m.data.startsWith(fMes)).map(m=>{const it=D.estoque.find(i=>i.id===m.item_id),fo=D.forn.find(x=>x.id===m.fornecedor_id);return {d:m.data,t:'Compra',desc:`${it?it.nome:'Item'}${fo?' · '+fo.nome:''}`,v:-m.valor_total}}),
     ...D.desp.filter(x=>x.data.startsWith(fMes)).map(x=>{const fo=D.forn.find(y=>y.id===x.fornecedor_id);return {d:x.data,t:'Despesa',desc:`${x.descricao} · ${x.categoria}${fo?' · '+fo.nome:''}`,v:-x.valor,id:x.id}})
   ].sort((a,b)=>b.d.localeCompare(a.d));
-  const aReceber=D.pedidos.filter(p=>p.status!=='cancelado'&&+p.falta>0.005);
-  const vend=D.pedidos.filter(p=>p.status!=='cancelado'&&(p.criado_em||'').slice(0,7)===fMes).map(lucroPedido).sort((a,b)=>b.p.id-a.p.id);
+  const aReceber=D.pedidos.filter(p=>p.status!=='cancelado'&&ehVenda(p)&&+p.falta>0.005);
+  const vend=D.pedidos.filter(p=>p.status!=='cancelado'&&ehVenda(p)&&(p.criado_em||'').slice(0,7)===fMes).map(lucroPedido).sort((a,b)=>b.p.id-a.p.id);
+  const grMes=D.pedidos.filter(p=>p.status!=='cancelado'&&!ehVenda(p)&&(p.criado_em||'').slice(0,7)===fMes);
+  const grVelas=grMes.reduce((s,p)=>s+D.itensPed.filter(i=>i.pedido_id===p.id).reduce((a,i)=>a+i.quantidade,0),0),grCusto=grMes.reduce((s,p)=>s+custoPedido(p.id),0);
   const V=somaLucro(vend),R=somaLucro(aReceber.map(lucroPedido));
-  const T=somaLucro(D.pedidos.filter(p=>p.status!=='cancelado').map(lucroPedido));
+  const T=somaLucro(D.pedidos.filter(p=>p.status!=='cancelado'&&ehVenda(p)).map(lucroPedido));
   const caixa=(tit,tot,ins,out,luc,cor)=>`<div style="background:var(--soft);border-radius:12px;padding:14px 16px;font-size:15px">
       <b>${tit} ${brl(tot)}</b>
       <div style="display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px"><span>Insumos <b class="num">${brl(ins)}</b></span>${out>0.005?`<span>Taxas e frete <b class="num">${brl(out)}</b></span>`:''}<span>Lucro <b class="num" style="color:var(--ok)">${brl(luc)}</b></span></div>
@@ -1092,6 +1180,7 @@ function vFin(){
       <div class="kpi"><span>Taxas e frete</span><b class="num neg">${brl(V.taxa+V.frete)}</b></div>
       <div class="kpi"><span>Lucro das vendas</span><b class="num ${V.lucro>=0?'pos':'neg'}">${brl(V.lucro)}</b><small class="muted">${pct(V.lucro,V.tot)} do vendido</small></div>
     </div>
+    ${grMes.length?`<p style="margin:0 0 12px;font-size:14px;background:var(--soft);border-radius:10px;padding:10px 14px">🎁 <b>Presentes, influenciadoras e brindes do mês:</b> ${grVelas} vela${grVelas==1?'':'s'} em ${grMes.length} pedido${grMes.length==1?'':'s'} · custo <b class="num">${brl(grCusto)}</b>. Não entram no vendido nem no lucro acima.</p>`:''}
     ${vend.length?`<details><summary style="cursor:pointer;font-weight:600;padding:6px 0">Ver pedido por pedido</summary><div class="tw" style="border:0;padding:0"><table><thead><tr><th>Pedido</th><th class="n">Vendido</th><th class="n">Insumos</th><th class="n">Taxa/frete</th><th class="n">Lucro</th><th class="n">Falta receber</th></tr></thead><tbody>
       ${vend.map(r=>`<tr><td><a href="#" data-ped="${r.p.id}">#${r.p.id} · ${esc(r.p.cliente_nome)}</a></td><td class="n">${brl(r.tot)}</td><td class="n">${brl(r.custo)}</td><td class="n">${brl(r.taxa+r.frete)}</td><td class="n" style="color:${r.lucro>=0?'var(--ok)':'var(--bad)'}"><b>${brl(r.lucro)}</b></td><td class="n">${r.falta>0.005?brl(r.falta):'—'}</td></tr>`).join('')}
       </tbody></table></div></details>`:''}
