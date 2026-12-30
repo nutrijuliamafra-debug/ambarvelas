@@ -257,6 +257,11 @@ async function loadAll(){
   D.temVP=!!vprontas;D.vp=vprontas||[];
   D.temFest=!!fest;D.fest={};(fest||[]).forEach(e=>{const f=(frags||[]).find(x=>x.id===e.fragrancia_id);if(f)D.fest[f.nome]={g:+e.gramas,min:+e.minimo}});
   D.orig={};(origs||[]).forEach(o=>{const f=(frags||[]).find(x=>x.id===o.fragrancia_id);if(f)D.orig[f.nome]=o.nome_original});
+  // "Essência (todas)" = soma do que está lançado em Fragrâncias
+  const essIds=[...new Set(D.comps.filter(c=>c.tipo==='essencia').map(c=>c.item_id))];
+  D.essId=D.temFest&&fest.length&&essIds.length===1?essIds[0]:null;
+  const essItem=D.estoque.find(i=>i.id===D.essId);
+  if(essItem)essItem.quantidade=Math.round(Object.values(D.fest).reduce((s,e)=>s+Math.max(0,e.g),0)*100)/100;
   D.cfg={essencia_pct:0.15,margem:2.5,...Object.fromEntries((cfg||[]).map(c=>[c.chave,+c.valor]))};
   calcReservas();
   drawTabs();render();
@@ -930,7 +935,7 @@ function vProducaoResumo(){
     ${ok?'':'<p style="color:var(--bad);margin:8px 0 0">Não tem material suficiente para essa quantidade.</p>'}
     <button class="btn ghost sm" id="sReg" style="margin-top:12px">Registrar esta produção (dar baixa)</button>
     <p class="muted" style="font-size:13px;margin:6px 0 0">Use só para velas feitas para pronta-entrega. Velas de pedidos saem do estoque sozinhas quando o pedido fica pronto.</p>`;
-    $('#sReg').onclick=()=>{const pr=D.produtos.find(p=>p.id===simProd);modal('Registrar produção',`<p style="margin:0">Dar baixa nos materiais de <b>${simQtd} × ${esc(pr.nome)}</b>?</p><label class="f">Observação<input id="rObs" placeholder="Ex.: lote Natal, Merry Cookie"></label>`,[{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Dar baixa',c:'dark',fn:async ov=>{await q(sb.rpc('registrar_producao',{p_produto:simProd,p_qtd:simQtd,p_obs:ov.querySelector('#rObs').value.trim()||('Produção: '+simQtd+' × '+pr.nome)}));toast('Produção registrada');await loadAll()}}])};
+    $('#sReg').onclick=()=>{const pr=D.produtos.find(p=>p.id===simProd);modal('Registrar produção',`<p style="margin:0">Dar baixa nos materiais de <b>${simQtd} × ${esc(pr.nome)}</b>?</p>${D.essId?'<p class="muted" style="margin:0;font-size:13px">A essência não sai por aqui, porque falta dizer qual fragrância. Para descontar tudo, use a aba <b>Velas prontas</b>.</p>':''}<label class="f">Observação<input id="rObs" placeholder="Ex.: lote Natal, Merry Cookie"></label>`,[{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Dar baixa',c:'dark',fn:async ov=>{await q(sb.rpc('registrar_producao',{p_produto:simProd,p_qtd:simQtd,p_obs:ov.querySelector('#rObs').value.trim()||('Produção: '+simQtd+' × '+pr.nome)}));toast('Produção registrada');await loadAll()}}])};
   };
   if(ativos.length){$('#sP').onchange=sim;$('#sQ').oninput=sim;sim()}else $('#sR').innerHTML='<div class="empty">Cadastre um produto em Custos e preços.</div>';
 }
@@ -1055,15 +1060,17 @@ function vEstoque(){
   $('#main').innerHTML=`<div class="ph"><h2>Estoque</h2><div class="acts"><button class="btn ghost" id="eMov">Registrar entrada ou saída</button><button class="btn" id="eNovo">+ Novo item</button></div></div>
   <div class="chips" id="eChips">${cats.map(c=>`<button class="chip" data-k="${c}" aria-pressed="${c===eCat}">${c==='todos'?'Todos':c[0].toUpperCase()+c.slice(1)}</button>`).join('')}<button class="chip" data-k="baixo" aria-pressed="${eCat==='baixo'}">Estoque baixo</button></div>
   <div class="tw"><table><thead><tr><th>Item</th><th class="n">Em estoque</th><th class="n">Reservado</th><th class="n">Disponível</th><th class="n hide-sm">Mínimo</th><th class="n hide-sm">Custo un.</th><th></th></tr></thead><tbody id="eBody"></tbody></table></div>
-  <p class="muted" style="margin-top:10px;font-size:13px"><b>Em estoque</b> = entradas menos saídas. <b>Reservado</b> = o que os pedidos em aberto (novo, confirmado, em produção) vão usar. <b>Disponível</b> = o que sobra para vender. Quando o pedido fica <b>pronto</b>, o reservado vira baixa no estoque sozinho. As linhas em vermelho estão com o disponível no mínimo ou abaixo.</p>`;
+  <p class="muted" style="margin-top:10px;font-size:13px"><b>Em estoque</b> = entradas menos saídas. <b>Reservado</b> = o que os pedidos em aberto (novo, confirmado, em produção) vão usar. <b>Disponível</b> = o que sobra para vender. Quando o pedido fica <b>pronto</b>, o reservado vira baixa no estoque sozinho. As linhas em vermelho estão com o disponível no mínimo ou abaixo.${D.essId?' A <b>essência</b> é a soma do que está em Fragrâncias.':''}</p>`;
+  const un=i=>i.id===D.essId?'g':i.unidade;
   const L=D.estoque.filter(i=>i.ativo||eCat==='todos').filter(i=>eCat==='todos'||(eCat==='baixo'?disp(i)<=+i.estoque_minimo:i.categoria===eCat));
-  $('#eBody').innerHTML=L.length?L.map(i=>`<tr class="${disp(i)<=+i.estoque_minimo&&i.ativo?'low':''}"><td><b>${esc(i.nome)}</b>${i.ativo?'':' <span class="pill p-cancelado">inativo</span>'}<div class="muted" style="font-size:13px">${esc(i.categoria)}${i.fornecedor_nome?' · '+esc(i.fornecedor_nome):''}</div></td>
-    <td class="n">${nfmt(i.quantidade)} ${esc(i.unidade)}</td><td class="n">${reservado(i.id)?nfmt(reservado(i.id)):'—'}</td><td class="n"><b>${nfmt(disp(i))}</b> ${esc(i.unidade)}</td><td class="n hide-sm">${nfmt(i.estoque_minimo)}</td><td class="n hide-sm">${i.custo_unit!=null?brl4(i.custo_unit):'—'}</td>
-    <td><div class="acts-cell"><button class="btn sm dark" data-in="${i.id}">+ Entrada</button><button class="btn sm ghost" data-out="${i.id}">− Saída</button><button class="btn sm ghost" data-ed="${i.id}" aria-label="Editar ${esc(i.nome)}">Editar</button></div></td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nenhum item.</td></tr>';
+  $('#eBody').innerHTML=L.length?L.map(i=>`<tr class="${disp(i)<=+i.estoque_minimo&&i.ativo?'low':''}"><td><b>${esc(i.nome)}</b>${i.ativo?'':' <span class="pill p-cancelado">inativo</span>'}<div class="muted" style="font-size:13px">${esc(i.categoria)}${i.fornecedor_nome?' · '+esc(i.fornecedor_nome):''}${i.id===D.essId?' · soma das fragrâncias':''}</div></td>
+    <td class="n">${nfmt(i.quantidade)} ${esc(un(i))}</td><td class="n">${reservado(i.id)?nfmt(reservado(i.id)):'—'}</td><td class="n"><b>${nfmt(disp(i))}</b> ${esc(un(i))}</td><td class="n hide-sm">${nfmt(i.estoque_minimo)}</td><td class="n hide-sm">${i.custo_unit!=null?brl4(i.custo_unit):'—'}</td>
+    <td><div class="acts-cell"><button class="btn sm dark" data-in="${i.id}">+ Entrada</button>${i.id===D.essId?'<button class="btn sm ghost" data-ess="1">Ajustar</button>':`<button class="btn sm ghost" data-out="${i.id}">− Saída</button>`}<button class="btn sm ghost" data-ed="${i.id}" aria-label="Editar ${esc(i.nome)}">Editar</button></div></td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nenhum item.</td></tr>';
   $('#eChips').onclick=e=>{const c=e.target.closest('.chip');if(c){eCat=c.dataset.k;vEstoque()}};
   $('#eNovo').onclick=()=>itemForm();
   $('#eMov').onclick=()=>movForm();
   $('#eBody').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.ess)return estoqueEssForm();
     if(b.dataset.in)movForm(+b.dataset.in,'entrada');if(b.dataset.out)movForm(+b.dataset.out,'saida');if(b.dataset.ed)itemForm(D.estoque.find(i=>i.id===+b.dataset.ed))};
 }
 function itemForm(i){
@@ -1099,6 +1106,7 @@ function movForm(itemId,tipo='entrada'){
   <div class="row"><label class="f">Tipo<select name="tipo"><option value="entrada"${tipo==='entrada'?' selected':''}>Entrada (compra, produção)</option><option value="saida"${tipo==='saida'?' selected':''}>Saída (uso, venda, perda)</option></select></label>
   <label class="f">Data<input type="date" name="data" value="${today()}"></label></div>
   <label class="f">Item<select name="item">${ativos.map(i=>`<option value="${i.id}"${i.id===it0.id?' selected':''}>${esc(i.nome)} (${nfmt(i.quantidade)} ${esc(i.unidade)})</option>`).join('')}</select></label>
+  <label class="f" id="mFragW" style="display:none">Qual fragrância<select name="frag"><option value="">Escolha…</option>${(D.frags||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(f=>`<option value="${f.id}">${esc(fragNome(f.nome))}</option>`).join('')}<option value="0">Várias, ou já atualizei em Fragrâncias</option></select></label>
   <div class="row"><label class="f">Quantidade <small id="mUn"></small><input name="qtd" inputmode="decimal"></label>
   <label class="f" id="mValW">Valor pago no total (R$)<input name="val" inputmode="decimal"></label></div>
   <div class="row"><label class="f" id="mFornW">Fornecedor<select name="forn">${fornOpts(it0.fornecedor_id)}</select></label>
@@ -1108,11 +1116,16 @@ function movForm(itemId,tipo='entrada'){
   [{t:'Cancelar',c:'ghost',fn:()=>{}},{t:'Salvar',c:'dark',fn:async ov=>{const g=n=>ov.querySelector(`[name=${n}]`).value.trim();
     const qt=numIn(g('qtd'));if(!(qt>0)){toast('Escreva a quantidade');return false}
     const tp=g('tipo'),val=tp==='entrada'?numIn(g('val')):null,iid=+g('item');
-    await q(sb.from('movimentacoes').insert({item_id:iid,tipo:tp,quantidade:qt,valor_total:val,fornecedor_id:tp==='entrada'&&g('forn')?+g('forn'):null,pedido_id:g('ped')?+g('ped'):null,data:g('data')||today(),obs:g('obs')||null}));
+    const ehEss=iid===D.essId,fr=ehEss?D.frags.find(f=>f.id===+g('frag')):null;
+    if(ehEss&&g('frag')===''){toast('Escolha a fragrância');return false}
+    await q(sb.from('movimentacoes').insert({item_id:iid,tipo:tp,quantidade:qt,valor_total:val,fornecedor_id:tp==='entrada'&&g('forn')?+g('forn'):null,pedido_id:g('ped')?+g('ped'):null,data:g('data')||today(),obs:[fr?fr.nome:'',g('obs')].filter(Boolean).join(' · ')||null}));
+    if(fr){const at=(await q(sb.from('fragrancia_estoque').select('*').eq('fragrancia_id',fr.id)))[0]||{gramas:0,minimo:0};
+      await q(sb.from('fragrancia_estoque').upsert({fragrancia_id:fr.id,gramas:+(+at.gramas+(tp==='entrada'?qt:-qt)).toFixed(2),minimo:+at.minimo,atualizado_em:new Date().toISOString()},{onConflict:'fragrancia_id'}))}
     if(val>0)await q(sb.from('itens').update(D.v2?{custo_unit:+(val/qt).toFixed(4),preco_pacote:val,qtd_pacote:qt}:{custo_unit:+(val/qt).toFixed(4)}).eq('id',iid));
     toast(tp==='entrada'?'Entrada registrada':'Saída registrada');await loadAll()}}]);
   const sync=()=>{const tp=ov.querySelector('[name=tipo]').value,it=ativos.find(i=>i.id===+ov.querySelector('[name=item]').value);
-    ov.querySelector('#mUn').textContent=it?'em '+it.unidade:'';
+    const ehEss=!!it&&it.id===D.essId;ov.querySelector('#mFragW').style.display=ehEss?'':'none';
+    ov.querySelector('#mUn').textContent=it?'em '+(ehEss?'g':it.unidade):'';
     ov.querySelector('#mValW').style.display=tp==='entrada'?'':'none';ov.querySelector('#mFornW').style.display=tp==='entrada'?'':'none';
     ov.querySelector('#mHint').textContent=tp==='entrada'?'Se preencher o valor pago, ele entra como gasto no Financeiro e atualiza o custo do item. O custo das velas que usam esse item muda junto, na aba Custos e preços.':'A saída só tira do estoque; não mexe no Financeiro.'};
   ov.querySelector('[name=tipo]').onchange=sync;ov.querySelector('[name=item]').onchange=()=>{const it=ativos.find(i=>i.id===+ov.querySelector('[name=item]').value);if(it&&it.fornecedor_id)ov.querySelector('[name=forn]').value=it.fornecedor_id;sync()};sync();
@@ -1133,7 +1146,7 @@ function vMovs(){
   $('#mMes').onchange=e=>{mMes=e.target.value||mesAtual();vMovs()};
   $('#mChips').onclick=e=>{const c=e.target.closest('.chip');if(c){mTipo=c.dataset.k;vMovs()}};
   $('#mNovo').onclick=()=>movForm();
-  $('#mBody').onclick=e=>{const b=e.target.closest('[data-del]');if(b)confirmDel('Apagar este registro? O estoque volta a ser calculado sem ele.',async()=>{await q(sb.from('movimentacoes').delete().eq('id',+b.dataset.del));toast('Registro apagado');await loadAll()})};
+  $('#mBody').onclick=e=>{const b=e.target.closest('[data-del]');if(b)confirmDel((D.movs.find(m=>m.id===+b.dataset.del)||{}).item_id===D.essId&&D.essId?'Apagar este registro? A quantidade da fragrância não muda: se precisar, corrija em Fragrâncias → Estoque das essências.':'Apagar este registro? O estoque volta a ser calculado sem ele.',async()=>{await q(sb.from('movimentacoes').delete().eq('id',+b.dataset.del));toast('Registro apagado');await loadAll()})};
 }
 
 /* ================= FINANCEIRO ================= */
