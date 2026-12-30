@@ -161,7 +161,7 @@ const E0=[
 /* A lista vem do painel (Fragrâncias): só entram as que estão no site e não esgotadas.
    As marcações acima continuam valendo para o cálculo; fragrância nova usa a família dela. */
 let E=E0.slice();
-const PRECO={whisky:50,pote:35};
+const PRECO={whisky:55,pote:35.5};
 const FAMCOD={'Gourmand & festivo':'g','Floral':'f','Fresco & cítrico':'c','Amadeirado & âmbar':'a','Aquáticos':'c'};
 const PADRAO={g:{s:['aconchego'],g:['doce'],i:2},f:{s:['calma'],g:['floral'],i:2},c:{s:['frescor'],g:['citrico'],i:1},a:{s:['sof'],g:['madeira'],i:2}};
 function naoDe(e){if(!e.t)return e.x||{};const x={},L=[['t',e.t],['m',e.m],['b',e.b]];

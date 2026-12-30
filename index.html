@@ -243,7 +243,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
           <rect x="-71" y="-36" width="142" height="72" rx="2" fill="none" stroke="#d8c7ad"/>
           <text y="-10" text-anchor="middle" font-family="Libre Baskerville, Georgia, serif" font-size="17" letter-spacing="5" fill="#1d140b">ÂMBAR</text>
           <text y="10" text-anchor="middle" font-family="Libre Baskerville, Georgia, serif" font-style="italic" font-size="12" fill="#1d140b">Âmbar Signature</text>
-          <text y="27" text-anchor="middle" font-family="Work Sans, sans-serif" font-size="8" letter-spacing="1" fill="#6b5c4d">VELA ARTESANAL · 160 G</text>
+          <text y="27" text-anchor="middle" font-family="Work Sans, sans-serif" font-size="8" letter-spacing="1" fill="#6b5c4d">VELA ARTESANAL · 180 G</text>
         </g>
       </svg>
     </div>
@@ -259,11 +259,11 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <article class="prod">
         <svg viewBox="0 0 200 220" aria-hidden="true" id="jarW"></svg>
         <div>
-          <h3>Copo Whisky · 160 g</h3>
-          <p class="price" data-preco="whisky">R$ 50,00</p>
+          <h3>Copo Whisky · 180 g</h3>
+          <p class="price" data-preco="whisky">R$ 55,00</p>
           <p>O tamanho para ficar na sala, no quarto ou no lavabo, e para presentear.</p>
           <ul class="specs">
-            <li><span>Peso da vela</span><b>160 g</b></li>
+            <li><span>Peso da vela</span><b>180 g</b></li>
             <li><span>Capacidade do copo</span><b>265 ml</b></li>
             <li><span>Diâmetro</span><b>8 cm</b></li>
             <li><span>Tampa</span><b>Madeira pinus</b></li>
@@ -274,7 +274,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
         <svg viewBox="0 0 200 220" aria-hidden="true" id="jarP"></svg>
         <div>
           <h3>Recipiente de vidro · 95 g</h3>
-          <p class="price" data-preco="pote">R$ 35,00</p>
+          <p class="price" data-preco="pote">R$ 35,50</p>
           <p>Menor, para a mesa de cabeceira, o escritório ou uma lembrancinha.</p>
           <ul class="specs">
             <li><span>Peso da vela</span><b>95 g</b></li>
@@ -386,8 +386,8 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
           <div>
             <div class="f" style="font-weight:500;font-size:15px;margin-bottom:6px" id="lblVid">Vidro</div>
             <div class="two" role="radiogroup" aria-labelledby="lblVid">
-              <label class="opt"><input type="radio" name="vidro" value="whisky" checked><div><b>Copo Whisky</b><span>160 g · 265 ml</span></div><span class="pr" data-preco="whisky">R$ 50,00</span></label>
-              <label class="opt"><input type="radio" name="vidro" value="pote"><div><b>Recipiente de vidro</b><span>95 g · 150 ml</span></div><span class="pr" data-preco="pote">R$ 35,00</span></label>
+              <label class="opt"><input type="radio" name="vidro" value="whisky" checked><div><b>Copo Whisky</b><span>180 g · 265 ml</span></div><span class="pr" data-preco="whisky">R$ 55,00</span></label>
+              <label class="opt"><input type="radio" name="vidro" value="pote"><div><b>Recipiente de vidro</b><span>95 g · 150 ml</span></div><span class="pr" data-preco="pote">R$ 35,50</span></label>
             </div>
           </div>
           <div>
@@ -552,7 +552,7 @@ drawChips();drawGrid();
 /* ================= PEDIDO ================= */
 const $=id=>document.getElementById(id);
 const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const PRECO={whisky:50,pote:35};
+const PRECO={whisky:55,pote:35.5};
 const NOME_VIDRO={whisky:'Copo Whisky',pote:'Recipiente de vidro'};
 const cart=[];let qty=1;
 
