@@ -944,6 +944,10 @@ function vProducaoResumo(){
 /* ================= FRAGRÂNCIAS ================= */
 const FAMS_BASE=['Gourmand & festivo','Floral','Fresco & cítrico','Amadeirado & âmbar','Aquáticos'];
 let frFiltro='todas',frModo='cadastro',rkMes=null;
+const FR_ORD=[['site','Ordem do site'],['menos','Menos essência primeiro'],['mais','Mais essência primeiro'],['vend','Mais vendidas primeiro'],['menosvend','Menos vendidas primeiro'],['nome','Nome (A a Z)']];
+let frOrdem='site';try{const o=localStorage.getItem('ambar_fr_ordem');if(FR_ORD.some(x=>x[0]===o))frOrdem=o}catch(e){}
+// velas vendidas por fragrância, desde o início (sem cancelados, presentes e brindes)
+function vendidasPorFrag(){const ids=new Set(D.pedidos.filter(p=>p.status!=='cancelado'&&ehVenda(p)).map(p=>p.id)),m={};D.itensPed.forEach(i=>{if(ids.has(i.pedido_id))m[i.fragrancia]=(m[i.fragrancia]||0)+i.quantidade});return m}
 const frTabs=()=>`<div class="chips" id="frModo">${[['cadastro','Cadastro'],['ranking','Mais vendidas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===frModo}">${l}</button>`).join('')}</div>`;
 function ligaFrTabs(){$('#frModo').onclick=e=>{const c=e.target.closest('.chip');if(c){frModo=c.dataset.k;vFrag()}}}
 const nomeMes=m=>{const [a,b]=m.split('-');return ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+b-1]+' de '+a};
@@ -994,18 +998,25 @@ function vFrag(){
   const F=D.frags;
   const st=f=>!f.ativa?['oculta','p-cancelado']:f.esgotada?['esgotada','p-pendente']:['no site','p-pago'];
   const L=F.filter(f=>frFiltro==='todas'||(frFiltro==='site'&&f.ativa&&!f.esgotada)||(frFiltro==='esgotadas'&&f.esgotada)||(frFiltro==='ocultas'&&!f.ativa)||(frFiltro==='semnotas'&&!(f.saida||f.coracao||f.fundo)));
+  const vd=vendidasPorFrag(),qV=f=>vd[f.nome]||0,qE=f=>D.fest[f.nome]?D.fest[f.nome].g:null,az=(a,b)=>a.nome.localeCompare(b.nome,'pt-BR');
+  // sem estoque lançado fica sempre no fim
+  const porEss=d=>(a,b)=>{const x=qE(a),y=qE(b);return x==null&&y==null?az(a,b):x==null?1:y==null?-1:d*(x-y)||az(a,b)};
+  const ord={menos:porEss(1),mais:porEss(-1),vend:(a,b)=>qV(b)-qV(a)||az(a,b),menosvend:(a,b)=>qV(a)-qV(b)||az(a,b),nome:az}[frOrdem];
+  if(ord)L.sort(ord);
   $('#main').innerHTML=`<div class="ph"><h2>Fragrâncias</h2><div class="acts">${D.temFest?'<button class="btn ghost" id="frEst">Estoque das essências</button>':''}<button class="btn" id="frNova">+ Nova fragrância</button></div></div>${frTabs()}
   <div class="chips" id="frChips">${[['todas','Todas ('+F.length+')'],['site','No site'],['esgotadas','Esgotadas'],['ocultas','Ocultas'],['semnotas','Sem notas']].map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===frFiltro}">${l}</button>`).join('')}</div>
   ${painelPreciso()}
+  <label class="f" style="max-width:320px;margin:0 0 14px">Ordenar por<select id="frOrd">${FR_ORD.filter(([k])=>D.temFest||(k!=='menos'&&k!=='mais')).map(([k,l])=>`<option value="${k}"${k===frOrdem?' selected':''}>${l}</option>`).join('')}</select></label>
   <div class="list" id="frList">${L.length?'':'<div class="empty">Nenhuma fragrância aqui.</div>'}</div>
   <p class="muted" style="font-size:13px;margin-top:12px">O que você muda aqui aparece no site sozinho (o cliente vê ao abrir ou recarregar a página). <b>Esgotada</b> continua aparecendo, mas não dá para pedir. <b>Oculta</b> some do site.</p>`;
   const l=$('#frList');
   const need=essPorFrag();
   L.forEach(f=>{const [t,c]=st(f);const d=document.createElement('div');d.className='it click';d.tabIndex=0;const nd=need[f.nome];
-    d.innerHTML=`<div><div class="t">${esc(fragNome(f.nome))} <span class="pill ${c}">${t}</span>${f.destaque?`<span class="pill p-pronto">${esc(f.destaque)}</span>`:''}</div><div class="s">${esc(f.familia||'Sem família')} · ${f.saida||f.coracao||f.fundo?'com notas':'<span style="color:var(--bad)">sem notas</span>'}</div></div><div class="r">${D.temFest?(()=>{const e=D.fest[f.nome];const tem=e?e.g:null;const baixo=e&&(e.g<=e.min&&e.min>0||nd&&e.g<nd.g);return `<b class="num"${baixo?' style="color:var(--bad)"':''}>${tem!=null?'tenho '+nfmt(Math.round(tem*10)/10)+' g':'<span class="muted" style="font-weight:400">sem estoque lançado</span>'}</b>`})():''}${nd?`<span class="s">precisa ${nfmt(Math.round(nd.g*10)/10)} g para ${nd.velas} vela${nd.velas>1?'s':''}</span>`:(D.temFest?'':`<span class="s">ordem ${f.ordem}</span>`)}</div>`;
+    d.innerHTML=`<div><div class="t">${esc(fragNome(f.nome))} <span class="pill ${c}">${t}</span>${f.destaque?`<span class="pill p-pronto">${esc(f.destaque)}</span>`:''}</div><div class="s">${esc(f.familia||'Sem família')} · ${f.saida||f.coracao||f.fundo?'com notas':'<span style="color:var(--bad)">sem notas</span>'} · ${qV(f)?qV(f)+(qV(f)>1?' vendidas':' vendida'):'nenhuma venda'}</div></div><div class="r">${D.temFest?(()=>{const e=D.fest[f.nome];const tem=e?e.g:null;const baixo=e&&(e.g<=e.min&&e.min>0||nd&&e.g<nd.g);return `<b class="num"${baixo?' style="color:var(--bad)"':''}>${tem!=null?'tenho '+nfmt(Math.round(tem*10)/10)+' g':'<span class="muted" style="font-weight:400">sem estoque lançado</span>'}</b>`})():''}${nd?`<span class="s">precisa ${nfmt(Math.round(nd.g*10)/10)} g para ${nd.velas} vela${nd.velas>1?'s':''}</span>`:(D.temFest?'':`<span class="s">ordem ${f.ordem}</span>`)}</div>`;
     d.onclick=()=>fragForm(f);d.onkeydown=e=>{if(e.key==='Enter')fragForm(f)};l.append(d)});
   ligaFrTabs();
   $('#frChips').onclick=e=>{const c=e.target.closest('.chip');if(c){frFiltro=c.dataset.k;vFrag()}};
+  $('#frOrd').onchange=e=>{frOrdem=e.target.value;try{localStorage.setItem('ambar_fr_ordem',frOrdem)}catch(x){}vFrag()};
   $('#frNova').onclick=()=>fragForm();
   if($('#frEst'))$('#frEst').onclick=estoqueEssForm;
 }
